@@ -90,8 +90,12 @@ struct AppRoot: View {
         .task {
             SampleData.seedIfNeeded(context)
             ContactImport.sync(context) // nur mit Kontaktfreigabe, fragt nie selbst nach
+            BirthdaySync.run(context)   // Geburtstage der Kontakte als Termine, vergangene aufs nächste Jahr
         }
-        .onReceive(NotificationCenter.default.publisher(for: .CNContactStoreDidChange)) { _ in ContactImport.sync(context) }
+        .onReceive(NotificationCenter.default.publisher(for: .CNContactStoreDidChange)) { _ in
+            ContactImport.sync(context)
+            BirthdaySync.run(context)
+        }
         .animation(.smooth(duration: 0.25), value: showDate)
         .onChange(of: showDate) { _, new in
             // Panel → Tastatur: Composer kurz oben halten, bis keyboardWillShow eintrifft.

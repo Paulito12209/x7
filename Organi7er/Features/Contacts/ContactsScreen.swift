@@ -104,6 +104,7 @@ struct ContactsScreen: View {
 
     private func importContacts() {
         ContactImport.pick(into: context) { added in
+            BirthdaySync.run(context)
             if added > 0 { notice = added == 1 ? "1 Kontakt übernommen." : "\(added) Kontakte übernommen." }
         }
     }
@@ -111,6 +112,7 @@ struct ContactsScreen: View {
     private func syncContacts() {
         Task {
             if let n = await ContactImport.requestAndSync(context) {
+                BirthdaySync.run(context)
                 notice = n == 0 ? "Alles aktuell." : "\(n) Kontakt(e) aktualisiert."
             } else {
                 notice = "Ohne Zugriff auf Kontakte kein Abgleich. Du kannst ihn in den Einstellungen unter Apps › X7 › Kontakte erlauben."
@@ -257,6 +259,7 @@ struct CtContactDetail: View {
                             set: { contact.birthday = $0 }
                         ), displayedComponents: .date)
                         Toggle("Jahr bekannt", isOn: $contact.birthdayHasYear)
+                        Toggle("Als Termin im Kalender", isOn: $contact.birthdayEvent)
                     }
                 }
                 Section("Farbe") {
@@ -301,7 +304,11 @@ struct CtContactDetail: View {
                 }
             }
             .confirmationDialog("Diesen Kontakt löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Löschen", role: .destructive) { context.delete(contact); dismiss() }
+                Button("Löschen", role: .destructive) {
+                    contact.events.filter(\.autoBirthday).forEach(context.delete) // eigene Geburtstagstermine mit weg
+                    context.delete(contact)
+                    dismiss()
+                }
                 Button("Abbrechen", role: .cancel) {}
             } message: {
                 Text("Verknüpfte Termine, Aufgaben und Notizen bleiben erhalten.")
@@ -313,6 +320,7 @@ struct CtContactDetail: View {
             if contact.name.trimmingCharacters(in: .whitespaces).isEmpty && contact.modelContext != nil {
                 context.delete(contact)
             }
+            BirthdaySync.run(context) // Geburtstag geändert/entfernt → Termin anpassen
         }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }

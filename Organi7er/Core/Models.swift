@@ -38,6 +38,8 @@ enum EntryType: String, CaseIterable, Identifiable {
     var focused: Bool = false
     var openedAt: Date?
     var isBirthday: Bool = false
+    /// Automatisch aus dem Geburtstag eines Kontakts angelegt (BirthdaySync verwaltet ihn: verschiebt, löscht).
+    var autoBirthday: Bool = false
     var link: String = ""
     @Attribute(.externalStorage) var imageData: Data?
     var contact: Contact?
@@ -92,6 +94,8 @@ enum EntryType: String, CaseIterable, Identifiable {
     /// Geburtstag; ohne bekanntes Jahr steht das Jahr auf 1604 (wie bei Apple) und `birthdayHasYear` ist false.
     var birthday: Date?
     var birthdayHasYear: Bool = true
+    /// Geburtstag automatisch als ganztägigen Termin im Kalender führen.
+    var birthdayEvent: Bool = true
     /// Ersatzfarbe für Karten, wenn kein Bild vorhanden ist.
     var colorHex: String = "3F63A8"
     /// Profilfoto aus Apple-Kontakte (wird beim Abgleich aktualisiert).
