@@ -46,8 +46,8 @@ struct EdgePicker: View {
     /// Glyphe (≤ 24 pt) beginnt bei y ≈ 64; dort ist die Form schon ≈ 44 pt breit (linke Kante x ≈ 14),
     /// die Glyphe liegt bei x ≥ 17 → 3–7 pt Luft, nichts wird von der Rundung angeschnitten.
     /// Leerraum Ende → Glyphe: vorher ≈ 123 pt, jetzt ≈ 66 pt (etwa die Hälfte).
-    private static let edgePad: CGFloat = 49
-    private static let bottomInset: CGFloat = 70
+    private static let edgePad: CGFloat = 66
+    private static let bottomInset: CGFloat = 48
     private static let autoCollapseDelay: Duration = .seconds(2)
     /// Nach einem Reiterwechsel bleibt die Kerbe offen, bis Tropfen-Welle und Nachschwingen durch sind.
     private static let collapseAfterChoose: Duration = .milliseconds(900)
