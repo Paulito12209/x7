@@ -85,6 +85,7 @@ struct ComposerBar: View {
                     .font(.body)
                     .foregroundStyle(Theme.text)
                     .tint(Theme.blue)
+                    .autocorrectionDisabled() // blendet die Vorschlagsleiste über der Tastatur aus
                     .focused($field, equals: .title)
                     .submitLabel(.send)
                     .onSubmit(submit)
@@ -101,6 +102,7 @@ struct ComposerBar: View {
                         .font(.subheadline)
                         .foregroundStyle(Theme.textMuted)
                         .tint(Theme.blue)
+                        .autocorrectionDisabled()
                         .focused($field, equals: .details)
                         .padding(.horizontal, 6)
                 }
@@ -150,7 +152,7 @@ struct ComposerBar: View {
             let origin = geo.frame(in: .global).origin
             let screen = Self.screenSize
             ZStack {
-                Rectangle().fill(Color.black.opacity(0.45))
+                Rectangle().fill(Color.black.opacity(0.60))
                 Rectangle().fill(.ultraThinMaterial).opacity(0.25)
             }
             .frame(width: screen.width, height: screen.height)
@@ -195,8 +197,10 @@ struct ComposerBar: View {
                 toolIcon("\(photos.count) Foto(s)", icon: "photo", active: true) {}
             }
             Spacer(minLength: 4)
-            typeMenu
-            trailingButton
+            HStack(spacing: 10) { // Abstand zwischen Typ-Pille und Waveform/Senden
+                typeMenu
+                trailingButton
+            }
         }
     }
 

@@ -9,6 +9,7 @@ struct AppRoot: View {
     @State private var showSettings = false
     @State private var showSearch = false
     @State private var splashDone = false
+    @State private var keyboardVisible = false
 
     var body: some View {
         ZStack {
@@ -30,13 +31,17 @@ struct AppRoot: View {
             } onSubmitDetailed: { QuickCapture.save($0, in: context) }
             .padding(.horizontal, 12)
             .background(alignment: .top) { ComposerFade() }
-            // Negativer Wert rückt den Composer näher an den unteren Geräterand (Home-Indikator-Bereich).
-            .padding(.bottom, -12)
+            // Ohne Tastatur: negativer Wert rückt den Composer näher an den Geräterand.
+            // Mit Tastatur: genau 8 pt Abstand zur Tastaturoberkante.
+            .padding(.bottom, keyboardVisible ? 8 : -12)
+            .animation(.smooth(duration: 0.25), value: keyboardVisible)
         }
         .overlay { if !splashDone { SplashView { splashDone = true } } }
         .sheet(isPresented: $showSearch) { SearchScreen() }
         .sheet(isPresented: $showSettings) { SettingsScreen() }
         .task { SampleData.seedIfNeeded(context) }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
     }
 }
 
