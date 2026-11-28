@@ -377,12 +377,36 @@ final class Dictation {
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
 
     func start() {
-        SFSpeechRecognizer.requestAuthorization { speechStatus in
-            guard speechStatus == .authorized else { return }
-            AVAudioApplication.requestRecordPermission { granted in
-                guard granted else { return }
-                Task { @MainActor in self.begin() }
-            }
+        Task {
+            // Berechtigungs-Callbacks kommen auf Hintergrund-Threads -> nonisolated kapseln.
+            guard await Self.requestPermissions() else { return }
+            begin()
+        }
+    }
+
+    nonisolated private static func requestPermissions() async -> Bool {
+        let speech = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+            SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0 == .authorized) }
+        }
+        guard speech else { return false }
+        return await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+            AVAudioApplication.requestRecordPermission { c.resume(returning: $0) }
+        }
+    }
+
+    /// Der Ergebnis-Callback kommt auf einer Hintergrund-Queue -> nonisolated.
+    nonisolated private static func makeTask(recognizer: SFSpeechRecognizer, request: SFSpeechAudioBufferRecognitionRequest, handler: @escaping @Sendable (String?, Bool) -> Void) -> SFSpeechRecognitionTask {
+        recognizer.recognitionTask(with: request) { result, error in
+            handler(result?.bestTranscription.formattedString, error != nil || (result?.isFinal ?? false))
+        }
+    }
+
+    /// Der Tap läuft auf dem Audio-Thread -> darf nicht @MainActor-isoliert sein.
+    nonisolated private static func installTap(on input: AVAudioInputNode, request: SFSpeechAudioBufferRecognitionRequest) {
+        input.removeTap(onBus: 0)
+        let format = input.outputFormat(forBus: 0)
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            request.append(buffer)
         }
     }
 
@@ -409,23 +433,16 @@ final class Dictation {
             request.shouldReportPartialResults = true
             self.request = request
 
-            let input = engine.inputNode
-            input.removeTap(onBus: 0)
-            let format = input.outputFormat(forBus: 0)
-            input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-                request.append(buffer)
-            }
+            Self.installTap(on: engine.inputNode, request: request)
             engine.prepare()
             try engine.start()
             isListening = true
 
-            task = recognizer.recognitionTask(with: request) { [weak self] result, error in
-                let transcript = result?.bestTranscription.formattedString
-                let isFinal = result?.isFinal ?? false
+            task = Self.makeTask(recognizer: recognizer, request: request) { [weak self] transcript, finished in
                 Task { @MainActor in
                     guard let self else { return }
                     if let transcript { self.onText?(transcript) }
-                    if error != nil || isFinal { self.stop() }
+                    if finished { self.stop() }
                 }
             }
         } catch {
