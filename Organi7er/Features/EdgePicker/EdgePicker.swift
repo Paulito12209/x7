@@ -12,36 +12,67 @@ struct EdgePicker: View {
     @State private var activity = 0
     @State private var hapticTrigger = 0
 
-    // Maße wie Android: eingeklappt schmale Kerbe, aufgeklappt hohe Kerbe mit den übrigen Reitern.
-    private static let closedSize = CGSize(width: 16, height: 112)
+    // Maße: eingeklappt schmale Kerbe, aufgeklappt hohe Kerbe mit allen Reitern (aktiver oben).
+    private static let closedWidth: CGFloat = 16
+    private static let closedHeight: CGFloat = 112
     private static let closedCurve: CGFloat = 40
     private static let openWidth: CGFloat = 58
+    private static let openCurve: CGFloat = 50
     private static let slotStep: CGFloat = 54
-    private static let openCurve: CGFloat = 70
-    /// Größere, unsichtbare Tippfläche um die eingeklappte Kerbe.
-    private static let hitSize = CGSize(width: 28, height: 160)
-    /// Abstand der Unterkante zum unteren Safe-Area-Rand: Oberkante des Composers.
     private static let bottomInset: CGFloat = 70
-    private static let morphID = "edgePicker"
     private static let autoCollapseDelay: Duration = .seconds(2)
-    private static let spring = Animation.spring(response: 0.42, dampingFraction: 0.82)
+    private static let spring = Animation.spring(response: 0.5, dampingFraction: 0.82)
 
     @State private var keyboardVisible = false
 
-    private var others: [AppTab] { AppTab.allCases.filter { $0 != selected } }
+    /// Aktiver Reiter immer zuerst (oben), dann die übrigen.
+    private var ordered: [AppTab] { [selected] + AppTab.allCases.filter { $0 != selected } }
+
+    private var openHeight: CGFloat {
+        Self.slotStep * CGFloat(AppTab.allCases.count) + Self.openCurve * 2 - 10
+    }
 
     var body: some View {
-        Group {
-            if expanded { pill } else { grip }
+        let w = expanded ? Self.openWidth : Self.closedWidth
+        let h = expanded ? openHeight : Self.closedHeight
+        let curve = expanded ? Self.openCurve : Self.closedCurve
+        let shape = EdgeNotchShape(curve: curve)
+
+        // Feste Hülle in Höhe der aufgeklappten Kerbe: die eingeklappte Kerbe sitzt vertikal mittig darin
+        // und wächst von dort nach links und oben/unten zur endgültigen Größe.
+        ZStack(alignment: .trailing) {
+            // Abdunklung unter dem Glas, damit Icons gut lesbar sind.
+            shape.fill(Color.black.opacity(0.32))
+                .frame(width: w, height: h)
+            Color.clear
+                .frame(width: w, height: h)
+                .glassEffect(.regular.tint(tint.opacity(0.55)), in: shape)
+            icons
+                .frame(width: Self.openWidth, height: openHeight, alignment: .trailing)
+                .frame(width: w, height: h, alignment: .trailing)
+                .clipShape(shape)
+                .opacity(expanded ? 1 : 0)
+                .animation(.easeInOut(duration: 0.2).delay(expanded ? 0.12 : 0), value: expanded)
+                .allowsHitTesting(expanded)
         }
-        // Hängt am Composer: unten rechts, nicht mittig.
+        .shadow(color: .black.opacity(0.22), radius: 8, x: -2, y: 0)
+        .contentShape(Rectangle())
+        .onTapGesture { if !expanded { expand() } }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 12).onEnded { value in
+                if !expanded, value.translation.width < -20 { expand() }
+                if expanded, value.translation.width > 20 { collapse() }
+            }
+        )
+        .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in if expanded { activity &+= 1 } })
+        .frame(width: Self.openWidth, height: openHeight, alignment: .trailing)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         .padding(.bottom, Self.bottomInset)
         .ignoresSafeArea(.keyboard)
-        // Bei aktiver Tastatur bleibt der Picker im Hintergrund.
-        .opacity(keyboardVisible ? 0 : 1)
         .allowsHitTesting(!keyboardVisible)
+        .opacity(keyboardVisible ? 0 : 1)
         .animation(.easeInOut(duration: 0.2), value: keyboardVisible)
+        .animation(Self.spring, value: expanded)
         .animation(.easeInOut(duration: 0.3), value: selected)
         .task(id: "\(expanded)-\(activity)") {
             guard expanded else { return }
@@ -57,72 +88,44 @@ struct EdgePicker: View {
             keyboardVisible = false
         }
         .sensoryFeedback(.selection, trigger: hapticTrigger)
-    }
-
-    // MARK: - Kerbe (eingeklappt)
-
-    private var grip: some View {
-        Button(action: expand) {
-            Color.clear
-                .frame(width: Self.closedSize.width, height: Self.closedSize.height)
-                .glassEffect(.regular.tint(tint), in: EdgeNotchShape(curve: Self.closedCurve))
-                .frame(width: Self.hitSize.width, height: Self.hitSize.height, alignment: .bottomTrailing)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // Wisch nach links vom Rand klappt auf.
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 12).onEnded { value in
-                if value.translation.width < -20 { expand() }
-            }
-        )
-        .accessibilityLabel("Navigation öffnen")
+        .accessibilityElement(children: expanded ? .contain : .ignore)
+        .accessibilityLabel(expanded ? "Navigation" : "Navigation öffnen")
         .accessibilityValue(selected.title)
-        .accessibilityAddTraits(.isButton)
     }
 
-    // MARK: - Kerbe (aufgeklappt)
-
-    private var pill: some View {
-        let height = Self.slotStep * CGFloat(others.count) + Self.openCurve * 2 - 40
-        return VStack(spacing: Self.slotStep - 46) {
-            ForEach(others) { tab in
+    private var icons: some View {
+        VStack(spacing: Self.slotStep - 46) {
+            ForEach(ordered) { tab in
+                let active = tab == selected
                 Button {
                     choose(tab)
                 } label: {
                     Image(systemName: tab.icon)
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.9))
+                        .foregroundStyle(.white.opacity(active ? 1 : 0.45))
                         .frame(width: 46, height: 46)
+                        .background {
+                            if active { Circle().fill(.white.opacity(0.16)) }
+                        }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(tab.title)
+                .accessibilityAddTraits(active ? .isSelected : [])
             }
         }
         .padding(.leading, 6)
-        .frame(width: Self.openWidth, height: height)
-        .glassEffect(.regular.tint(tint), in: EdgeNotchShape(curve: Self.openCurve))
-        .contentShape(EdgeNotchShape(curve: Self.openCurve))
-        // Jede Berührung verlängert die Offenzeit; Wisch nach rechts klappt zu.
-        .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in activity &+= 1 })
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 12).onEnded { value in
-                if value.translation.width > 20 { collapse() }
-            }
-        )
-        .transition(.opacity)
     }
 
     // MARK: - Aktionen
 
     private func expand() {
-        withAnimation(Self.spring) { expanded = true }
+        expanded = true
         activity &+= 1
     }
 
     private func collapse() {
-        withAnimation(Self.spring) { expanded = false }
+        expanded = false
     }
 
     private func choose(_ tab: AppTab) {
@@ -168,6 +171,11 @@ private struct EdgePickerPreview: View {
 /// Kerbe wie Android: gerade linke Kante, rechts offen am Bildschirmrand, oben und unten weich auslaufend.
 struct EdgeNotchShape: Shape {
     var curve: CGFloat
+
+    var animatableData: CGFloat {
+        get { curve }
+        set { curve = newValue }
+    }
 
     func path(in rect: CGRect) -> Path {
         let t = min(curve, rect.height / 2)
