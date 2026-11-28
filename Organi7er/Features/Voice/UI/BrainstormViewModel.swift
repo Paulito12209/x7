@@ -1,5 +1,6 @@
 import SwiftUI
 import Observation
+import SwiftData
 
 /// Steuert den Brainstorm: Transcriber → LLM → Speaker, mit Zustand für die UI.
 @MainActor @Observable
@@ -11,20 +12,37 @@ final class BrainstormViewModel {
     /// Satz, den der Assistent gerade spricht.
     private(set) var speakingText = ""
     private(set) var errorMessage: String?
+    /// Dauerhafter Hinweis (z. B. Sprachmodell nicht verfügbar); der Screen bleibt nutzbar.
+    private(set) var notice: String?
 
     private let transcriber: any Transcriber
     private let speaker: any Speaker
-    private let llm: any ConversationLLM
+    private var llm: (any ConversationLLM)?
+    private let usesDefaultLLM: Bool
+    private var fillerTask: Task<Void, Never>?
+    private let fillerScheduler: FillerScheduler? = {
+        guard let lib = try? FillerLibrary.bundled() else { return nil }
+        return FillerScheduler(library: lib, timing: FillerTiming(ack: 1.2, thinking: 2.6, long: 5.0))
+    }()
     private var listenTask: Task<Void, Never>?
     private var responseTask: Task<Void, Never>?
     private var started = false
 
     init(transcriber: any Transcriber = MockTranscriber(),
          speaker: any Speaker = MockSpeaker(),
-         llm: any ConversationLLM = MockLLM()) {
+         llm: (any ConversationLLM)? = nil) {
         self.transcriber = transcriber
         self.speaker = speaker
         self.llm = llm
+        self.usesDefaultLLM = llm == nil
+    }
+
+    private func addNotice(_ text: String) {
+        notice = [notice, text].compactMap { $0 }.joined(separator: "\n")
+    }
+
+    private var fillersEnabled: Bool {
+        UserDefaults.standard.object(forKey: VoiceSettings.fillersEnabled) as? Bool ?? true
     }
 
     private var userName: String? {
@@ -47,10 +65,19 @@ final class BrainstormViewModel {
 
     // MARK: - Ablauf
 
-    func start() {
+    func start(container: ModelContainer? = nil) {
         guard !started else { return }
         started = true
         errorMessage = nil
+        if usesDefaultLLM {
+            if let why = FoundationModelsLLM.unavailabilityReason() {
+                addNotice("\(why) Ich höre trotzdem zu und schreibe mit, antworten kann ich gerade nicht.")
+                llm = nil
+            } else {
+                let handler = container.map { SwiftDataVoiceActionHandler(container: $0) }
+                llm = FoundationModelsLLM(persona: VoicePersona(assistantName: assistantName), actions: handler)
+            }
+        }
         // Begrüßung sprechen, danach zuhören.
         responseTask = Task { [weak self] in
             guard let self else { return }
@@ -71,8 +98,8 @@ final class BrainstormViewModel {
                 handle(update)
             }
         } catch {
-            errorMessage = "Spracherkennung nicht verfügbar: \(error.localizedDescription)"
-            state = .idle
+            addNotice("Das Mikrofon oder die Spracherkennung ist gerade nicht verfügbar (im Simulator normal). Prüfe die Berechtigungen in den iOS-Einstellungen.")
+            if state == .idle { state = .idle }
         }
     }
 
@@ -93,23 +120,61 @@ final class BrainstormViewModel {
 
     private func respond(to text: String) {
         responseTask?.cancel()
+        stopFillers()
+        guard let llm else { state = .listening; return }
         state = .thinking
         let history = turns
+        currentAssistantID = nil
+        startFillers(wordCount: text.split(separator: " ").count)
         responseTask = Task { [weak self] in
             guard let self else { return }
             var reply = ""
             do {
-                for try await sentence in self.llm.respond(to: text, history: history, userName: self.userName) {
+                for try await sentence in llm.respond(to: text, history: history, userName: self.userName) {
                     if Task.isCancelled { return }
+                    await self.cancelFillers()
                     reply += (reply.isEmpty ? "" : " ") + sentence
                     self.upsertAssistant(reply)
                     await self.say(sentence)
                 }
             } catch {
-                if !Task.isCancelled { self.errorMessage = "Antwort fehlgeschlagen: \(error.localizedDescription)" }
+                if !Task.isCancelled { self.addNotice("Antwort fehlgeschlagen: \(error.localizedDescription)") }
             }
+            await self.cancelFillers()
             if !Task.isCancelled { self.speakingText = ""; self.state = .listening }
         }
+    }
+
+    // MARK: - Füllsätze
+
+    private func startFillers(wordCount: Int) {
+        guard fillersEnabled, let scheduler = fillerScheduler else { return }
+        let context = FillerContext(language: "de", userName: userName, userWordCount: wordCount)
+        let speaker = self.speaker, voice = voiceID
+        fillerTask = Task { [weak self] in
+            for await pick in scheduler.stream(context: context) {
+                if Task.isCancelled { break }
+                self?.speakingText = pick.text
+                self?.state = .speaking
+                await speaker.speak(pick.text, voiceID: voice)
+                if Task.isCancelled { break }
+                self?.state = .thinking
+            }
+        }
+    }
+
+    private func stopFillers() {
+        fillerTask?.cancel()
+        fillerTask = nil
+    }
+
+    /// Bricht einen laufenden Füllsatz ab, bevor die echte Antwort beginnt.
+    private func cancelFillers() async {
+        guard let task = fillerTask else { return }
+        fillerTask = nil
+        task.cancel()
+        await speaker.stop()
+        await task.value
     }
 
     private var currentAssistantID: UUID?
@@ -133,6 +198,7 @@ final class BrainstormViewModel {
 
     /// Unterbricht die Sprachausgabe/Antwort (Barge-in oder Tipp auf den Orb).
     func interrupt() {
+        stopFillers()
         responseTask?.cancel()
         currentAssistantID = nil
         speakingText = ""
@@ -143,6 +209,7 @@ final class BrainstormViewModel {
     func finish() async {
         listenTask?.cancel()
         responseTask?.cancel()
+        stopFillers()
         await transcriber.stop()
         await speaker.stop()
         liveText = ""

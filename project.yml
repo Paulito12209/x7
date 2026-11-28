@@ -26,6 +26,6 @@ targets:
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         INFOPLIST_KEY_NSCameraUsageDescription: "Für Fotos im Composer."
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Für Fotos aus der Galerie."
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Für Diktat im Composer."
-        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Für Diktat im Composer."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Damit du X7 Gedanken laut diktieren und mit James brainstormen kannst."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Damit du X7 Gedanken laut diktieren und mit James brainstormen kannst."
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait

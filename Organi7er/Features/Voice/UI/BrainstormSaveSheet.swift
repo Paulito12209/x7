@@ -9,6 +9,8 @@ struct BrainstormSaveSheet: View {
     @Environment(\.modelContext) private var context
     @State private var summary: BrainstormSummary
     @State private var saveNote = true
+    @State private var loading = true
+    @AppStorage(VoiceSettings.userName) private var userName = ""
 
     init(turns: [ChatTurn], onDone: @escaping () -> Void) {
         self.turns = turns
@@ -19,6 +21,9 @@ struct BrainstormSaveSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if loading {
+                    Section { HStack { ProgressView(); Text("Fasse zusammen …").foregroundStyle(Theme.textMuted) } }
+                }
                 Section {
                     Toggle("Als Notiz speichern", isOn: $saveNote)
                     if saveNote {
@@ -47,6 +52,11 @@ struct BrainstormSaveSheet: View {
             .background(Theme.bg)
             .listRowBackground(Theme.surface)
             .tint(Theme.blue)
+            .task {
+                let name = userName.trimmingCharacters(in: .whitespacesAndNewlines)
+                summary = await BrainstormSummary.generate(from: turns, userName: name.isEmpty ? nil : name)
+                loading = false
+            }
             .navigationTitle("Brainstorm sichern")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -54,7 +64,7 @@ struct BrainstormSaveSheet: View {
                     Button("Verwerfen", role: .destructive) { onDone() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Speichern") { save() }.fontWeight(.semibold)
+                    Button("Speichern") { save() }.fontWeight(.semibold).disabled(loading)
                 }
             }
         }
@@ -71,8 +81,8 @@ struct BrainstormSaveSheet: View {
             let title = s.title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty else { continue }
             switch s.kind {
-            case .task: context.insert(TaskItem(title: title))
-            case .event: context.insert(Event(title: title, status: .draft))
+            case .task: context.insert(TaskItem(title: title, dueAt: s.date))
+            case .event: context.insert(Event(title: title, start: s.date, status: s.date == nil ? .draft : .active))
             }
         }
         try? context.save()

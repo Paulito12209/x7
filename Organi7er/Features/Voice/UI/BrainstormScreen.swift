@@ -3,12 +3,13 @@ import SwiftUI
 /// Vollbild-Brainstorm: Orb, Live-Transkript, Verlauf, Beenden.
 struct BrainstormScreen: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
     @State private var model: BrainstormViewModel
     @State private var showSave = false
 
     init(transcriber: any Transcriber = SpeechAnalyzerTranscriber(),
          speaker: any Speaker = AVSpeechSpeaker(),
-         llm: any ConversationLLM = FoundationModelsLLM()) {
+         llm: (any ConversationLLM)? = nil) {
         _model = State(initialValue: BrainstormViewModel(transcriber: transcriber, speaker: speaker, llm: llm))
     }
 
@@ -24,7 +25,10 @@ struct BrainstormScreen: View {
     var body: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
-            RainbowShimmer(intense: model.state == .listening || model.state == .speaking)
+            RainbowShimmer(intense: false)
+                .saturation(0.55)
+                .opacity(model.state == .listening || model.state == .speaking ? 0.55 : 0.3)
+                .animation(.smooth(duration: 0.8), value: model.state)
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
@@ -36,6 +40,17 @@ struct BrainstormScreen: View {
                     .foregroundStyle(Theme.textMuted)
                     .contentTransition(.opacity)
                     .padding(.top, 4)
+
+                if let notice = model.notice {
+                    Label(notice, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textMuted)
+                        .multilineTextAlignment(.leading)
+                        .padding(12)
+                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                        .padding(.horizontal, Theme.margin)
+                        .padding(.top, 10)
+                }
 
                 transcript
 
@@ -53,13 +68,10 @@ struct BrainstormScreen: View {
             }
         }
         .preferredColorScheme(.dark)
-        .task { model.start() }
+        .task { model.start(container: modelContext.container) }
         .sheet(isPresented: $showSave) {
             BrainstormSaveSheet(turns: model.turns) { showSave = false; dismiss() }
         }
-        .alert("Hinweis", isPresented: Binding(get: { model.errorMessage != nil }, set: { _ in })) {
-            Button("OK") { Task { await endSession() } }
-        } message: { Text(model.errorMessage ?? "") }
     }
 
     private var transcript: some View {
