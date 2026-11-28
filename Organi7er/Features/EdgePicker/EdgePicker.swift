@@ -17,7 +17,7 @@ struct EdgePicker: View {
     private static let closedHeight: CGFloat = 112
     private static let closedCurve: CGFloat = 40
     private static let openWidth: CGFloat = 58
-    private static let openCurve: CGFloat = 50
+    private static let openCurve: CGFloat = 30
     private static let slotStep: CGFloat = 54
     private static let bottomInset: CGFloat = 70
     private static let autoCollapseDelay: Duration = .seconds(2)
@@ -29,7 +29,7 @@ struct EdgePicker: View {
     private var ordered: [AppTab] { [selected] + AppTab.allCases.filter { $0 != selected } }
 
     private var openHeight: CGFloat {
-        Self.slotStep * CGFloat(AppTab.allCases.count) + Self.openCurve * 2 - 10
+        Self.slotStep * CGFloat(AppTab.allCases.count) + Self.openCurve * 2 + 24
     }
 
     var body: some View {
@@ -42,11 +42,11 @@ struct EdgePicker: View {
         // und wächst von dort nach links und oben/unten zur endgültigen Größe.
         ZStack(alignment: .trailing) {
             // Abdunklung unter dem Glas, damit Icons gut lesbar sind.
-            shape.fill(Color.black.opacity(0.32))
+            shape.fill(Color.black.opacity(0.5))
                 .frame(width: w, height: h)
             Color.clear
                 .frame(width: w, height: h)
-                .glassEffect(.regular.tint(tint.opacity(0.55)), in: shape)
+                .glassEffect(.regular.tint(tint.opacity(0.4)), in: shape)
             icons
                 .frame(width: Self.openWidth, height: openHeight, alignment: .trailing)
                 .frame(width: w, height: h, alignment: .trailing)
@@ -55,7 +55,7 @@ struct EdgePicker: View {
                 .animation(.easeInOut(duration: 0.2).delay(expanded ? 0.12 : 0), value: expanded)
                 .allowsHitTesting(expanded)
         }
-        .shadow(color: .black.opacity(0.22), radius: 8, x: -2, y: 0)
+        .shadow(color: .black.opacity(0.4), radius: 14, x: -3, y: 0)
         .contentShape(Rectangle())
         .onTapGesture { if !expanded { expand() } }
         .simultaneousGesture(
@@ -102,11 +102,8 @@ struct EdgePicker: View {
                 } label: {
                     Image(systemName: tab.icon)
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.white.opacity(active ? 1 : 0.45))
+                        .foregroundStyle(.white.opacity(active ? 1 : 0.4))
                         .frame(width: 46, height: 46)
-                        .background {
-                            if active { Circle().fill(.white.opacity(0.16)) }
-                        }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -114,7 +111,7 @@ struct EdgePicker: View {
                 .accessibilityAddTraits(active ? .isSelected : [])
             }
         }
-        .padding(.leading, 6)
+        .frame(width: Self.openWidth)
     }
 
     // MARK: - Aktionen
