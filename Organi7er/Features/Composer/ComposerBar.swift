@@ -912,17 +912,19 @@ struct ComposerDatePanel: View {
         .animation(.smooth(duration: 0.3), value: quickOptions.map(\.title))
     }
 
-    /// Kleiner runder +/−-Button, höchstens so breit wie die Trennlinie (columnWidth − 20).
+    /// Grau der +/−-Icons (früherer Button-Grauton 0x4A4A4D, 25 % Richtung Weiß aufgehellt)
+    private let stepIconColor = Color(hex: 0x777779)
+
+    /// +/− nur als Icon (kein Button-Hintergrund), Tippfläche = ganze Zelle.
     private func dayStepButton(_ icon: String, delta: Int, label: String) -> some View {
         Button { shiftDay(delta) } label: {
             Image(systemName: icon)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(Theme.text)
-                .frame(width: columnWidth - 20, height: columnWidth - 20)
-                .background(Color.white.opacity(0.12), in: .circle) // Button-Hintergrund
+                .font(.title3.weight(.bold))
+                .foregroundStyle(stepIconColor)
+                .frame(width: columnWidth, height: 64)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .frame(width: columnWidth, height: 64)
         .accessibilityLabel(label)
     }
 
