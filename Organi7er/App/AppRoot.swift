@@ -2,7 +2,7 @@ import SwiftUI
 import SwiftData
 import Contacts
 
-/// Gerüst: Inhalt des gewählten Reiters, Edge Picker rechts, Composer unten.
+/// Gerüst: Inhalt des gewählten Reiters, Composer und darunter die Icon-Navigation (BottomNav).
 /// Kopfzeile (Titel + Glas-Pille oben rechts) zeichnet jeder Screen selbst über `ScreenHeader` (Core/ScreenHeader.swift).
 struct AppRoot: View {
     @Environment(\.modelContext) private var context
@@ -29,8 +29,11 @@ struct AppRoot: View {
     private var lift: CGFloat { showDate ? max(keyboardHeight, datePanelHeight) : keyboardHeight }
     /// Composer sitzt oberhalb von Tastatur bzw. Datum-Panel.
     private var raised: Bool { keyboardVisible || showDate || holdOpen }
-    private var safeBottom: CGFloat {
-        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.bottom ?? 34
+    /// Unterer Sicherheitsbereich des Fensters. Wird einmal beim Erscheinen gelesen (`readSafeBottom`),
+    /// nie während `body`: Das Fenster dort abzufragen erzeugt einen AttributeGraph-Zyklus und der Reiterwechsel hängt.
+    @State private var safeBottom: CGFloat = 34
+    private func readSafeBottom() {
+        safeBottom = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.bottom ?? 34
     }
 
     var body: some View {
@@ -45,9 +48,8 @@ struct AppRoot: View {
                 case .contacts: ContactsScreen(openSearch: { showSearch = true }, openSettings: { showSettings = true })
                 }
             }
-            .safeAreaPadding(.bottom, 72)
+            .safeAreaPadding(.bottom, 72 + BottomNav.composerBottom - 30) // 30 = bisheriger Abstand Composer → Geräterand
         }
-        .overlay { EdgePicker(selected: $tab) }
         .overlay(alignment: .bottom) {
             // Backdrop: deckt alles hinter dem Composer ab, sobald er angetippt wird. Tippen darauf schließt ihn.
             // Hell = heller Schleier, dunkel = Abdunklung (Stärke in Theme.scrim).
@@ -67,9 +69,18 @@ struct AppRoot: View {
             // Ohne Tastatur: negativer Wert rückt den Composer näher an den Geräterand.
             // Mit Tastatur oder Datum-Panel: 8 pt über deren Oberkante. Die Tastatur-Safe-Area wird ignoriert,
             // der Abstand kommt immer aus der gemerkten Höhe -> beim Umschalten kein Springen.
-            .padding(.bottom, raised ? lift - safeBottom + 8 : -12)
+            .padding(.bottom, raised ? lift - safeBottom + 8 : BottomNav.composerBottom - 8 - safeBottom)
             .animation(.smooth(duration: 0.25), value: raised)
             .animation(.smooth(duration: 0.35), value: lift)
+        }
+        .overlay(alignment: .bottom) {
+            // Navigation: fest am unteren Rand, wandert nicht mit der Tastatur (liegt dahinter) und
+            // blendet aus, sobald der Composer aktiv ist.
+            BottomNav(tab: $tab, openSettings: { showSettings = true })
+                .padding(.bottom, BottomNav.bottomGap - safeBottom)
+                .opacity(raised || composerActive ? 0 : 1)
+                .allowsHitTesting(!(raised || composerActive))
+                .animation(.easeOut(duration: 0.15), value: raised || composerActive)
         }
         .overlay(alignment: .bottom) {
             // Datum-Panel (über dem Composer-Unterbau): nimmt genau den Platz der Tastatur ein (gleiche Höhe, ganz unten).
@@ -87,6 +98,7 @@ struct AppRoot: View {
         .overlay { if !splashDone { SplashView { splashDone = true } } }
         .sheet(isPresented: $showSearch) { SearchScreen().appAppearance() }
         .sheet(isPresented: $showSettings) { SettingsScreen().appAppearance() }
+        .onAppear(perform: readSafeBottom)
         .task {
             SampleData.seedIfNeeded(context)
             ContactImport.sync(context) // nur mit Kontaktfreigabe, fragt nie selbst nach

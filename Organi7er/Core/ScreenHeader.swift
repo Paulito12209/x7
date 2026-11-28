@@ -24,12 +24,6 @@ struct ScreenHeader<Eyebrow: View>: View {
                             .padding(.leading, 14).padding(.trailing, 24).frame(height: 42)
                         }
                         .glassEffect(.regular.interactive(), in: .capsule)
-                        Button(action: openSettings) {
-                            Image(systemName: "gearshape").font(.system(size: 17, weight: .medium))
-                                .foregroundStyle(Theme.text).frame(width: 42, height: 42)
-                        }
-                        .glassEffect(.regular.interactive(), in: .circle)
-                        .accessibilityLabel("Einstellungen")
                     }
                 }
             }
