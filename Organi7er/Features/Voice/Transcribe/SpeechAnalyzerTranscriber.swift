@@ -21,15 +21,18 @@ final class SpeechAnalyzerTranscriber: Transcriber {
             await stop()
             try await AudioSessionController.requestAll()
 
-            let transcriber = SpeechTranscriber(locale: locale,
+            // Modell bei Bedarf laden
+            let supported = await SpeechTranscriber.supportedLocales
+            guard !supported.isEmpty else { throw AudioSessionController.AudioError.noSupportedLocales }
+            let lang = locale.language.languageCode?.identifier
+            guard let match = supported.first(where: { $0.identifier(.bcp47) == locale.identifier(.bcp47) })
+                    ?? supported.first(where: { $0.language.languageCode?.identifier == lang }) else {
+                throw AudioSessionController.AudioError.unsupportedLocale
+            }
+            let transcriber = SpeechTranscriber(locale: match,
                                                 transcriptionOptions: [],
                                                 reportingOptions: [.volatileResults],
                                                 attributeOptions: [])
-            // Modell bei Bedarf laden
-            let supported = await SpeechTranscriber.supportedLocales
-            guard supported.contains(where: { $0.identifier(.bcp47) == locale.identifier(.bcp47) }) else {
-                throw AudioSessionController.AudioError.unsupportedLocale
-            }
             if let req = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
                 try await req.downloadAndInstall()
             }
