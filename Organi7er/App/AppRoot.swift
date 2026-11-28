@@ -105,20 +105,27 @@ struct AppRoot: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in
+            let wasVisible = keyboardVisible
             keyboardVisible = true
-            remember(n)
+            remember(n, ignoringBarGrowth: wasVisible)
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { remember($0) }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { remember($0, ignoringBarGrowth: keyboardVisible) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
     }
 }
 
 extension AppRoot {
     /// Merkt sich die Tastaturhöhe (nur wenn die Tastatur sichtbar ist).
-    fileprivate func remember(_ n: Notification) {
+    fileprivate func remember(_ n: Notification, ignoringBarGrowth: Bool) {
         guard let end = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         let screen = UIScreen.main.bounds.height
-        if end.height > 100, end.minY < screen { keyboardHeight = end.height }
+        guard end.height > 100, end.minY < screen else { return }
+        // Sobald Text im Feld steht, meldet iOS die Tastatur ~27 pt höher: Es reserviert Platz für die
+        // (bei uns ausgeblendete) Vorschlagsleiste, die Tasten bleiben aber an derselben Stelle.
+        // Diesen kleinen Sprung nach oben ignorieren, sonst wächst der Abstand zum Composer über 8 pt.
+        let growth = end.height - keyboardHeight
+        if ignoringBarGrowth, growth > 0, growth <= 40 { return }
+        keyboardHeight = end.height
     }
 }
 
