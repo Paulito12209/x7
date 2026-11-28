@@ -103,6 +103,8 @@ struct EdgePicker: View {
                 .clipShape(shape)
                 .allowsHitTesting(expanded)
         }
+        // Bewusst immer dunkel: die Icons sind Weiß auf einem dunklen Glas-Rail, in beiden Modi gleich lesbar.
+        .environment(\.colorScheme, .dark)
         // Nachschwingen der ganzen Kerbe nach der Tropfen-Welle (gedämpft, vom Rand aus).
         .keyframeAnimator(initialValue: 1.0, trigger: rippleID) { content, scale in
             content.scaleEffect(scale, anchor: .trailing)

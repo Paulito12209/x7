@@ -27,7 +27,7 @@ private func calGroupShape(_ index: Int, _ count: Int) -> UnevenRoundedRectangle
 
 private func calSubColor(_ s: EventSubStatus) -> Color {
     switch s {
-    case .tentative: Theme.yellow
+    case .tentative: Theme.yellowInk
     case .postponed: Theme.textSoft
     case .cancelled: Theme.red
     }
@@ -123,9 +123,9 @@ struct CalendarScreen: View {
             }
             .scrollIndicators(.hidden)
         }
-        .sheet(isPresented: $showMonthPicker) { monthSheet }
+        .sheet(isPresented: $showMonthPicker) { monthSheet.appAppearance() }
         .sheet(item: $editing) { e in
-            CalEventSheet(event: e, planning: editPlanning, calendarNames: calendarNames)
+            CalEventSheet(event: e, planning: editPlanning, calendarNames: calendarNames).appAppearance()
         }
     }
 
@@ -324,7 +324,7 @@ private struct CalDayCell: View {
                 if isToday && !selected { Circle().strokeBorder(Theme.blue, lineWidth: 2) }
                 Text("\(calendar.component(.day, from: day))")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.text)
+                    .foregroundStyle(selected ? Theme.onAccent : Theme.text)
             }
             .frame(width: 40, height: 40)
             HStack(spacing: 3) {
@@ -347,7 +347,7 @@ private struct CalNowLine: View {
         HStack(spacing: 8) {
             Text(date.timeText)
                 .font(.caption.bold())
-                .foregroundStyle(Theme.yellow)
+                .foregroundStyle(Theme.yellowInk)
                 .frame(width: 44, alignment: .trailing)
             Circle().fill(Theme.yellow).frame(width: 8, height: 8)
             Rectangle().fill(Theme.yellow).frame(height: 1.5)
@@ -429,7 +429,7 @@ private struct CalEventRow: View {
                             CalTag(text: sub.label, color: calSubColor(sub))
                         }
                         if event.isBirthday {
-                            CalTag(text: "Geburtstag", color: Theme.yellow)
+                            CalTag(text: "Geburtstag", color: Theme.yellowInk)
                         }
                     }
                 }

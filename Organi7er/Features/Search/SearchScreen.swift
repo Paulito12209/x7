@@ -27,7 +27,7 @@ struct SearchScreen: View {
             .map { e in
                 StHit(
                     icon: EntryType.event.icon,
-                    color: Theme.calendarColor(e.calendarName),
+                    color: Theme.calendarInk(e.calendarName),
                     title: e.title,
                     subtitle: [stWhen(e), e.location].filter { !$0.isEmpty }.joined(separator: " · ")
                 )

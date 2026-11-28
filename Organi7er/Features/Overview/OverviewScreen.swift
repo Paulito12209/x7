@@ -912,7 +912,7 @@ private struct OvFeedRow: View {
                 .font(.system(size: 17))
                 .foregroundStyle(Theme.text)
                 .frame(width: 34, height: 34)
-                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.title)
                     .font(.body.weight(.medium))

@@ -126,10 +126,10 @@ struct SettingsScreen: View {
                 }
             }
             .sheet(isPresented: $showProfile) {
-                SeProfileSheet(name: $profileName, image: $profileImage)
+                SeProfileSheet(name: $profileName, image: $profileImage).appAppearance()
             }
             .sheet(isPresented: $showCalendars) {
-                SeCalendarsSheet()
+                SeCalendarsSheet().appAppearance()
             }
             .confirmationDialog("Beispieldaten löschen?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Löschen", role: .destructive) { SampleData.deleteAll(context) }
@@ -247,6 +247,7 @@ struct SettingsScreen: View {
 
 // MARK: - Profilkopf (Riffelglas-Hintergrund, Kreisbild, Name)
 
+/// Foto-Kopfbereich: bleibt bewusst immer dunkel (Schatten-Verlauf über dem Bild), daher feste Weiß-Schrift.
 private struct SeProfileHeader: View {
     let name: String
     let imageData: Data?

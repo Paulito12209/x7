@@ -32,9 +32,10 @@ enum LogoAnchor { nonisolated(unsafe) static var rect: CGRect = .zero }
 /// Logo-Kachel der Kopfzeile: weiße Kachel, schwarze „7“.
 struct LogoTile: View {
     var body: some View {
-        SevenMark(color: .black).padding(6)
+        // Kontrast-Umkehr: im Hellmodus dunkle Kachel mit heller „7“, im Dunkelmodus weiße Kachel mit dunkler „7“.
+        SevenMark(color: Theme.bg).padding(6)
             .frame(width: 42, height: 42)
-            .background(.white, in: .rect(cornerRadius: 12.6))
+            .background(Theme.text, in: .rect(cornerRadius: 12.6))
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { LogoAnchor.rect = $0 }
             .accessibilityLabel("X7")
     }

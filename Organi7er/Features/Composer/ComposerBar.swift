@@ -180,7 +180,7 @@ struct ComposerBar: View {
             if new { activate() } else { setActive(false) }
         }
         .onChange(of: isActive.wrappedValue) { _, new in if !new && expanded { dismiss() } }
-        .fullScreenCover(isPresented: $showBrainstorm) { BrainstormScreen() }
+        .fullScreenCover(isPresented: $showBrainstorm) { BrainstormScreen().appAppearance() }
         .fullScreenCover(isPresented: $showCamera) {
             CameraPicker { image in
                 showCamera = false
@@ -330,6 +330,10 @@ struct ComposerBar: View {
         .fixedSize()
     }
 
+    /// Schrift/Icon auf dem Senden-Button: Weiß auf Blau/Silber, Navy auf dem Gold der Notizen
+    /// (Weiß auf Gold wäre nur ~3:1, Navy ~5,7:1).
+    private var sendOnTint: Color { entryType == .note ? Theme.onYellow : Theme.onAccent }
+
     /// Farbe des Senden-Buttons = Reiterfarbe der gewählten Kategorie.
     private var sendTint: Color {
         switch entryType {
@@ -347,7 +351,7 @@ struct ComposerBar: View {
                 .font(.title3.weight(.semibold))
                 .symbolEffect(.variableColor.iterative, options: .repeating, isActive: listening && !hasText)
                 .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(hasText ? Color.white : Theme.text)
+                .foregroundStyle(hasText ? sendOnTint : Theme.text)
                 .frame(width: 44, height: 44)
                 .glassEffect(hasText ? .regular.tint(sendTint).interactive() : .regular.interactive(),
                              in: .circle)
@@ -697,10 +701,10 @@ struct ComposerDatePanel: View {
     private let buttonSize: CGFloat = 44    // Sheet-Toolbar-Buttons: 44 pt hoch, Kreis 44×44
     private let cardRadius: CGFloat = 22    // Rundung der Inhalts-Container
     private let columnWidth: CGFloat = 60   // Breite des rechten Containers
-    /// Tastatur-Dunkelgrau (iOS Dark Mode) und Container-Aufhellung darüber
-    private let keyboardGray = Color(hex: 0x1E1E20)
-    /// Karten-Hintergrund: echter Blur (.thinMaterial) + leichte Aufhellung, damit sie sich vom Panel abheben
-    private let cardLift = Color.white.opacity(0.04)
+    /// Tastatur-Grau: iOS-Tastatur hell im Hellmodus, dunkel im Dunkelmodus
+    private let keyboardGray = Color(light: 0xD1D5DB, dark: 0x1E1E20)
+    /// Karten-Hintergrund: echter Blur (.thinMaterial) + leichte Aufhellung (im Hellmodus leichte Abdunklung)
+    private let cardLift = Color.primary.opacity(0.04)
     private func cardBackground<S: Shape>(_ shape: S) -> some View {
         shape.fill(.thinMaterial).overlay(shape.fill(cardLift))
     }
@@ -770,7 +774,7 @@ struct ComposerDatePanel: View {
                 Button(action: onDone) {
                     Image(systemName: "checkmark")
                         .font(.body.weight(.bold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(Theme.onAccent)
                         .frame(width: buttonSize, height: buttonSize)
                         .glassEffect(.regular.tint(Theme.blue).interactive(), in: .circle)
                 }
@@ -810,7 +814,6 @@ struct ComposerDatePanel: View {
                 .environment(\.locale, Locale(identifier: "de_DE"))
                 .environment(\.calendar, cal)
                 .tint(Theme.blue)
-                .colorScheme(.dark)
                 .padding(8)
                 .frame(width: wideW)
                 .opacity(timeMode ? 0 : 1)
@@ -913,7 +916,7 @@ struct ComposerDatePanel: View {
     }
 
     /// Grau der +/−-Icons (früherer Button-Grauton 0x4A4A4D, 25 % Richtung Weiß aufgehellt)
-    private let stepIconColor = Color(hex: 0x777779)
+    private let stepIconColor = Color(light: 0x6B7280, dark: 0x777779)
 
     /// +/− nur als Icon (kein Button-Hintergrund), Tippfläche = ganze Zelle.
     private func dayStepButton(_ icon: String, delta: Int, label: String) -> some View {
@@ -935,7 +938,7 @@ struct ComposerDatePanel: View {
     }
 
     private var divider: some View {
-        Rectangle().fill(Color.white.opacity(0.12)).frame(width: columnWidth - 20, height: 1)
+        Rectangle().fill(Color.primary.opacity(0.12)).frame(width: columnWidth - 20, height: 1)
     }
 
     // MARK: Uhrzeit (Räder + AM/PM)
@@ -950,7 +953,6 @@ struct ComposerDatePanel: View {
                 .datePickerStyle(.wheel)
                 .labelsHidden()
                 .environment(\.locale, Locale(identifier: "de_DE")) // 24-Stunden-Anzeige
-                .colorScheme(.dark)
                 .frame(width: wideW - 24).frame(height: wheelHeight).clipped()
             // AM/PM als ein gemeinsamer Segment-Container (passt zu den Karten mit Trennlinien)
             HStack(spacing: 0) {
@@ -958,7 +960,7 @@ struct ComposerDatePanel: View {
                 halfDayButton("PM", active: hour >= 12) { setHour(hour % 12 + 12) }
             }
             .padding(3)
-            .background(Color.white.opacity(0.08), in: .capsule)
+            .background(Color.primary.opacity(0.08), in: .capsule)
         }
         .frame(width: wideW)
         .padding(.top, 8)
@@ -969,7 +971,7 @@ struct ComposerDatePanel: View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(active ? Color.white : Theme.textMuted)
+                .foregroundStyle(active ? Theme.onAccent : Theme.textMuted)
                 .frame(width: 76, height: 36)
                 .background(active ? Theme.blue : Color.clear, in: .capsule)
         }

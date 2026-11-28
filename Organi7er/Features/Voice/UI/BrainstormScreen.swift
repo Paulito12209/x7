@@ -70,10 +70,9 @@ struct BrainstormScreen: View {
                 .padding(.bottom, 18)
             }
         }
-        .preferredColorScheme(.dark)
         .task { model.start(container: modelContext.container) }
         .sheet(isPresented: $showSave) {
-            BrainstormSaveSheet(turns: model.chatTurns) { showSave = false; dismiss() }
+            BrainstormSaveSheet(turns: model.chatTurns) { showSave = false; dismiss() }.appAppearance()
         }
     }
 

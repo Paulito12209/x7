@@ -36,7 +36,7 @@ struct VoiceOrb: View {
                 if state == .thinking {
                     Circle()
                         .trim(from: 0, to: 0.25)
-                        .stroke(.white.opacity(0.8), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .stroke(Theme.text.opacity(0.8), style: StrokeStyle(lineWidth: 3, lineCap: .round))
                         .rotationEffect(.degrees(t * 280))
                         .scaleEffect(0.95)
                 }

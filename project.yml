@@ -23,7 +23,6 @@ targets:
         PRODUCT_NAME: X7
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         INFOPLIST_KEY_NSCameraUsageDescription: "Für Fotos im Composer."
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Für Fotos aus der Galerie."
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Damit du X7 Gedanken laut diktieren und mit James brainstormen kannst."

@@ -130,7 +130,7 @@ struct TasksScreen: View {
             if !Task.isCancelled { lastDone = nil }
         }
         .sheet(item: $editing) { t in
-            TskSheet(task: t, planning: editPlanning, listNames: listNames)
+            TskSheet(task: t, planning: editPlanning, listNames: listNames).appAppearance()
         }
     }
 
@@ -170,7 +170,7 @@ struct TasksScreen: View {
                     lastDone = nil
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.yellow)
+                .foregroundStyle(Theme.yellowInk)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)

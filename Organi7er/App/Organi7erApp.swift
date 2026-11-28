@@ -4,7 +4,7 @@ import SwiftData
 @main
 struct Organi7erApp: App {
     var body: some Scene {
-        WindowGroup { AppRoot().preferredColorScheme(.dark) }
+        WindowGroup { AppRoot().appAppearance() }
             .modelContainer(for: [CalendarEntity.self, Event.self, TaskItem.self, Note.self])
     }
 }

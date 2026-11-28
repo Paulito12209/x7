@@ -82,8 +82,8 @@ struct AppRoot: View {
         }
         .ignoresSafeArea(.keyboard) // Abstand zur Tastatur/zum Panel regeln wir selbst (siehe oben)
         .overlay { if !splashDone { SplashView { splashDone = true } } }
-        .sheet(isPresented: $showSearch) { SearchScreen() }
-        .sheet(isPresented: $showSettings) { SettingsScreen() }
+        .sheet(isPresented: $showSearch) { SearchScreen().appAppearance() }
+        .sheet(isPresented: $showSettings) { SettingsScreen().appAppearance() }
         .task { SampleData.seedIfNeeded(context) }
         .animation(.smooth(duration: 0.25), value: showDate)
         .onChange(of: showDate) { _, new in

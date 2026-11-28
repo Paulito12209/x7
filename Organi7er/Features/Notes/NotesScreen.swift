@@ -38,7 +38,7 @@ struct NotesScreen: View {
                 feed
             }
         }
-        .sheet(item: $selected) { note in NtNoteDetail(note: note) }
+        .sheet(item: $selected) { note in NtNoteDetail(note: note).appAppearance() }
     }
 
     // MARK: - Daten
@@ -152,7 +152,7 @@ struct NotesScreen: View {
                             .font(.title3.weight(.semibold))
                             .monospacedDigit()
                     }
-                    .foregroundStyle(Theme.text)
+                    .foregroundStyle(filter == f ? Theme.onAccent : Theme.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
                     .background(filter == f ? Theme.primary : Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -268,7 +268,7 @@ struct NtNoteRow: View {
                     if note.focused {
                         Image(systemName: "flag.fill")
                             .font(.caption)
-                            .foregroundStyle(Theme.yellow)
+                            .foregroundStyle(Theme.yellowInk)
                     }
                     if !note.imageData.isEmpty {
                         Image(systemName: "photo")
@@ -298,6 +298,7 @@ struct NtNoteRow: View {
 
 // MARK: - Detail auf liniertem Papier (NoteDetail.kt)
 
+/// Notizpapier bleibt in beiden Modi hell; die Schrift darauf ist immer Navy (bewusst kein Theme-Token).
 private let ntPaper = Color(hex: 0xFBF8EF)
 
 struct NtLinedPaper: View {
@@ -387,7 +388,7 @@ struct NtNoteDetail: View {
                 Text("Die Notiz und ihre Bilder werden endgültig entfernt.")
             }
             .fullScreenCover(item: $viewing) { ref in
-                NtImageViewer(note: note, index: ref.id)
+                NtImageViewer(note: note, index: ref.id).appAppearance()
             }
         }
         .onAppear { note.openedAt = Date() }
