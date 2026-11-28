@@ -46,7 +46,7 @@ Noch auf dem Gerät prüfen: ob `imageData` bei eingeschränktem Zugriff und üb
 
 ## Composer
 - Beim Tippen jedes Wort mit `name` und `aliases` vergleichen (Groß-/Kleinschreibung und Akzente egal, also „Günter“ ≈ „Günther“ per Ähnlichkeit).
-- Bei einem Treffer erscheint ein kleiner Kontakt-Chip mit Bild über dem Eingabefeld. Antippen verknüpft, ✕ löst die Verknüpfung.
+- Bei einem Treffer wird automatisch verknüpft und ein Kontakt-Chip mit Bild erscheint unter dem Titel. ✕ löst die Verknüpfung für diesen Entwurf. (umgesetzt in `Core/ContactMatcher.swift` + `ComposerBar`)
 - „Geburtstag“ und ein Kontakt mit bekanntem Geburtstag → Datum vorschlagen.
 
 ## Karten

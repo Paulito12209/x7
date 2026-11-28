@@ -3,6 +3,7 @@ import UIKit
 import PhotosUI
 import AVFoundation
 import Speech
+import SwiftData
 
 /// Ergebnis des erweiterten Composers (Karte): Typ, Titel, Details, Datum, Link, Fotos.
 struct ComposerDraft {
@@ -14,6 +15,8 @@ struct ComposerDraft {
     var hasTime: Bool = false
     var link: String
     var photos: [UIImage]
+    /// Im Text erkannter Kontakt („Günther besuchen“), nil = keiner oder vom Nutzer entfernt.
+    var contact: Contact? = nil
 }
 
 /// Eingabe unten (Liquid Glass).
@@ -59,6 +62,11 @@ struct ComposerBar: View {
     @State private var showGallery = false
     @State private var photoItem: PhotosPickerItem?
     @FocusState private var field: Field?
+    @Query(sort: \Contact.name) private var contacts: [Contact]
+    /// Kontakte, die der Nutzer per ✕ für diesen Entwurf abgelehnt hat (bis der Text geleert wird).
+    @State private var rejectedContacts: Set<PersistentIdentifier> = []
+    /// Kontakt, für den schon ein Geburtstagsdatum vorgeschlagen wurde (nur einmal pro Entwurf).
+    @State private var birthdaySuggestedFor: PersistentIdentifier?
 
     init(type: EntryType? = nil,
          onSubmit: @escaping (EntryType, String) -> Void,
@@ -90,6 +98,13 @@ struct ComposerBar: View {
 
     private var typeBinding: Binding<EntryType> {
         Binding(get: { entryType }, set: { entryType = $0 })
+    }
+
+    /// Im Titel erkannter Kontakt, sofern nicht abgelehnt.
+    private var matchedContact: Contact? {
+        guard let c = ContactMatcher.match(in: text, contacts: contacts.filter { !rejectedContacts.contains($0.persistentModelID) })
+        else { return nil }
+        return c
     }
 
     private var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -154,6 +169,10 @@ struct ComposerBar: View {
                         .focused($field, equals: .link)
                         .padding(.horizontal, 6)
                 }
+                if let contact = matchedContact {
+                    contactChip(contact)
+                        .transition(.scale(scale: 0.85, anchor: .leading).combined(with: .opacity))
+                }
                 toolRow
             }
         }
@@ -166,6 +185,11 @@ struct ComposerBar: View {
         .animation(.snappy, value: hasText)
         .animation(.snappy, value: showDetails)
         .animation(.snappy, value: showLink)
+        .animation(.snappy, value: matchedContact?.persistentModelID)
+        .onChange(of: text) { _, new in
+            if new.isEmpty { rejectedContacts = []; birthdaySuggestedFor = nil }
+            suggestBirthdayIfNeeded()
+        }
         .photosPicker(isPresented: $showGallery, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { _, item in loadPhoto(item) }
         .onChange(of: field) { _, new in
@@ -285,6 +309,45 @@ struct ComposerBar: View {
         .accessibilityLabel(label)
     }
 
+    // MARK: - Kontakt
+
+    /// Chip mit Bild und Name des erkannten Kontakts; ✕ löst die Verknüpfung für diesen Entwurf.
+    private func contactChip(_ contact: Contact) -> some View {
+        HStack(spacing: 8) {
+            ContactAvatar(contact: contact, size: 26)
+            Text(contact.name)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.text)
+                .lineLimit(1)
+            Button {
+                rejectedContacts.insert(contact.persistentModelID)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.textMuted)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Verknüpfung mit \(contact.name) entfernen")
+        }
+        .padding(.leading, 4).padding(.trailing, 2).padding(.vertical, 3)
+        .glassEffect(.regular.tint(contact.color.opacity(0.35)), in: .capsule)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Verknüpft mit \(contact.name)")
+    }
+
+    /// „Günther Geburtstag“: Ist der Geburtstag bekannt und noch kein Datum gesetzt, nächsten Geburtstag eintragen (ganztägig).
+    private func suggestBirthdayIfNeeded() {
+        guard entryType != .note, date.wrappedValue == nil,
+              let c = matchedContact, birthdaySuggestedFor != c.persistentModelID,
+              ContactMatcher.mentionsBirthday(text),
+              let next = c.nextBirthday(after: Date()) else { return }
+        birthdaySuggestedFor = c.persistentModelID
+        date.wrappedValue = next
+        hasTime.wrappedValue = false
+    }
+
     // MARK: - Teile
 
     private var cameraButton: some View {
@@ -379,7 +442,8 @@ struct ComposerBar: View {
                 date: date.wrappedValue,
                 hasTime: hasTime.wrappedValue,
                 link: link.trimmingCharacters(in: .whitespacesAndNewlines),
-                photos: photos))
+                photos: photos,
+                contact: matchedContact))
         } else {
             onSubmit(entryType, title)
         }
@@ -390,6 +454,8 @@ struct ComposerBar: View {
         hasTime.wrappedValue = false
         showDate.wrappedValue = false
         photos = []
+        rejectedContacts = []
+        birthdaySuggestedFor = nil
         showDetails = false
         showLink = false
         field = nil

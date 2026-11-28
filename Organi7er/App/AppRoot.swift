@@ -157,14 +157,18 @@ enum QuickCapture {
             let e = Event(title: t, start: d.date, status: d.date == nil ? .draft : .active)
             e.note = d.details; e.link = d.link; e.imageData = photo
             e.allDay = d.date != nil && !d.hasTime
+            e.contact = d.contact
+            if d.contact?.birthday != nil, ContactMatcher.mentionsBirthday(t) { e.isBirthday = true }
             context.insert(e)
         case .task:
             let task = TaskItem(title: t, dueAt: d.date, status: d.date == nil ? .draft : .active)
             task.note = d.details
+            task.contact = d.contact
             context.insert(task)
         case .note:
             let n = Note(title: t, body: d.details)
             n.imageData = d.photos.compactMap { $0.jpegData(compressionQuality: 0.8) }
+            n.contact = d.contact
             context.insert(n)
         }
     }
