@@ -30,7 +30,7 @@ protocol VoiceActionHandler: Sendable {
 // MARK: - Guided Generation: Zusammenfassung am Ende des Brainstormings
 
 @Generable
-struct BrainstormSummary: Sendable {
+struct GeneratedBrainstormSummary: Sendable {
     @Guide(description: "Kurzer, treffender Titel für die Notiz, höchstens sechs Wörter")
     var title: String
     @Guide(description: "Zusammenfassung der wichtigsten Gedanken in drei bis sechs Sätzen, in der Sprache des Nutzers")

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Abschnitt „Voice“ für die Einstellungen (Form-Sektion).
-struct VoiceSettingsSection: View {
+struct VoiceProfileSection: View {
     @AppStorage(VoiceSettings.userName) private var userName = ""
     @AppStorage(VoiceSettings.assistantName) private var assistantName = VoiceSettings.defaultAssistantName
     @AppStorage(VoiceSettings.fillersEnabled) private var fillers = true

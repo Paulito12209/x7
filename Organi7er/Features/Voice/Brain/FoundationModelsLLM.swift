@@ -142,7 +142,7 @@ struct FoundationModelsLLM: ConversationLLM {
     }
 
     /// Zusammenfassung (Titel + Text + erkannte Aufgaben/Termine) per Guided Generation.
-    func summarize(history: [ChatTurn], userName: String?) async throws -> BrainstormSummary {
+    func summarize(history: [ChatTurn], userName: String?) async throws -> GeneratedBrainstormSummary {
         if let why = Self.unavailabilityReason(language: persona.language) {
             throw VoiceBrainError.modelUnavailable(why)
         }
@@ -152,7 +152,7 @@ struct FoundationModelsLLM: ConversationLLM {
         let you = userName ?? (persona.language == "en" ? "User" : "Nutzer")
         let transcript = history.map { "\($0.role == .user ? you : persona.assistantName): \($0.text)" }
             .joined(separator: "\n")
-        let response = try await session.respond(to: transcript, generating: BrainstormSummary.self)
+        let response = try await session.respond(to: transcript, generating: GeneratedBrainstormSummary.self)
         return response.content
     }
 }

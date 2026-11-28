@@ -6,9 +6,9 @@ struct BrainstormScreen: View {
     @State private var model: BrainstormViewModel
     @State private var showSave = false
 
-    init(transcriber: any Transcriber = MockTranscriber(),
-         speaker: any Speaker = MockSpeaker(),
-         llm: any ConversationLLM = MockLLM()) {
+    init(transcriber: any Transcriber = SpeechAnalyzerTranscriber(),
+         speaker: any Speaker = AVSpeechSpeaker(),
+         llm: any ConversationLLM = FoundationModelsLLM()) {
         _model = State(initialValue: BrainstormViewModel(transcriber: transcriber, speaker: speaker, llm: llm))
     }
 
@@ -109,4 +109,4 @@ struct BrainstormScreen: View {
     }
 }
 
-#Preview { BrainstormScreen() }
+#Preview { BrainstormScreen(transcriber: MockTranscriber(), speaker: MockSpeaker(), llm: MockLLM()) }

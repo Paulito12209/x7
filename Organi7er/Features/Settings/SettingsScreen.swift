@@ -89,6 +89,7 @@ struct SettingsScreen: View {
                     Toggle("Entwürfe nach 7 Tagen erinnern", isOn: $draftReminder)
                 }
 
+                VoiceProfileSection()
                 VoiceSettingsSection()
 
                 Section("Konten und Daten") {
