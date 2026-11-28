@@ -42,6 +42,7 @@ struct ComposerBar: View {
     @State private var dictationBase = ""
     @State private var dictation = Dictation()
     @State private var showCamera = false
+    @State private var showBrainstorm = false
     @State private var showGallery = false
     @State private var photoItem: PhotosPickerItem?
     @FocusState private var field: Field?
@@ -130,6 +131,7 @@ struct ComposerBar: View {
         .animation(.snappy, value: showLink)
         .photosPicker(isPresented: $showGallery, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { _, item in loadPhoto(item) }
+        .fullScreenCover(isPresented: $showBrainstorm) { BrainstormScreen() }
         .fullScreenCover(isPresented: $showCamera) {
             CameraPicker { image in
                 showCamera = false
@@ -285,7 +287,7 @@ struct ComposerBar: View {
 
     private var trailingButton: some View {
         Button {
-            if hasText { submit() } else { toggleDictation() }
+            if hasText { submit() } else if listening { toggleDictation() } else { showBrainstorm = true }
         } label: {
             Image(systemName: hasText ? "arrow.up" : "waveform")
                 .font(.title3.weight(.semibold))
@@ -297,7 +299,7 @@ struct ComposerBar: View {
                              in: .circle)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(hasText ? "Senden" : (listening ? "Diktat stoppen" : "Diktieren"))
+        .accessibilityLabel(hasText ? "Senden" : (listening ? "Diktat stoppen" : "Brainstorm starten"))
     }
 
     private func glyph(_ symbol: String) -> some View {
