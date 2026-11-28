@@ -23,7 +23,7 @@ struct AppRoot: View {
             }
             .safeAreaPadding(.bottom, 84)
         }
-        .overlay(alignment: .trailing) { EdgePicker(selected: $tab) }
+        .overlay { EdgePicker(selected: $tab) }
         .overlay(alignment: .bottom) {
             ComposerBar(type: tab.defaultEntry) { type, text in
                 QuickCapture.save(type: type, text: text, in: context)
