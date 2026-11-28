@@ -42,10 +42,6 @@ struct EdgePicker: View {
     private static let slotStep: CGFloat = 54
     private static let iconSize: CGFloat = 46
     /// Abstand vom oberen/unteren Ende der Kerbe bis zum Rand des ersten/letzten Slots.
-    /// Nachgerechnet (Bézier der EdgeNotchShape, curve 100, Breite 58): oberstes Icon-Zentrum bei y = 49 + 27 = 76,
-    /// Glyphe (≤ 24 pt) beginnt bei y ≈ 64; dort ist die Form schon ≈ 44 pt breit (linke Kante x ≈ 14),
-    /// die Glyphe liegt bei x ≥ 17 → 3–7 pt Luft, nichts wird von der Rundung angeschnitten.
-    /// Leerraum Ende → Glyphe: vorher ≈ 123 pt, jetzt ≈ 66 pt (etwa die Hälfte).
     private static let edgePad: CGFloat = 66
     private static let bottomInset: CGFloat = 48
     private static let autoCollapseDelay: Duration = .seconds(2)
@@ -62,9 +58,9 @@ struct EdgePicker: View {
     private static let iconSpring = Animation.spring(response: 0.3, dampingFraction: 0.86)
     private static let iconHide = Animation.easeOut(duration: 0.1)
 
-    // Lesbarkeit: Abdunklung unter dem Glas und Farbschicht darüber (aufgeklappt / eingeklappt).
-    private static let dimOpen: Double = 0.55
-    private static let dimClosed: Double = 0.4
+    // Lesbarkeit: Blur + Abdunklung unter dem Glas und Farbschicht darüber (aufgeklappt / eingeklappt).
+    private static let dimOpen: Double = 0.62
+    private static let dimClosed: Double = 0.45
     private static let tintOpen: Double = 0.42
     private static let tintClosed: Double = 0.75
 
@@ -85,10 +81,13 @@ struct EdgePicker: View {
         // Feste Hülle in Höhe der aufgeklappten Kerbe: die eingeklappte Kerbe sitzt vertikal mittig darin
         // und wächst von dort nach links und oben/unten zur endgültigen Größe.
         ZStack(alignment: .trailing) {
-            // Abdunklung unter dem Glas, damit weiße Icons gut lesbar sind.
+            // Unschärfe: der Inhalt hinter der Kerbe wird stark weichgezeichnet (nur innerhalb der Kerbe).
+            shape.fill(.regularMaterial)
+                .frame(width: w, height: h)
+            // Abdunklung, damit der Hintergrund kaum noch erkennbar und die Icons gut lesbar sind.
             shape.fill(Color.black.opacity(expanded ? Self.dimOpen : Self.dimClosed))
                 .frame(width: w, height: h)
-            // Klares Glas (durchlässiger als .regular), Farbe kommt aus der Wellen-Schicht darüber.
+            // Klares Glas für Lichtkante und Tiefe, Farbe kommt aus der Wellen-Schicht darüber.
             Color.clear
                 .frame(width: w, height: h)
                 .glassEffect(.clear, in: shape)

@@ -27,6 +27,9 @@ struct ComposerBar: View {
     var onPhoto: (UIImage) -> Void = { _ in }
     /// Erweiterte Übergabe. Ist sie gesetzt, wird sie statt `onSubmit` aufgerufen.
     var onSubmitDetailed: ((ComposerDraft) -> Void)? = nil
+    /// Steuert die Abdunklung (Backdrop) in AppRoot. Wird schon beim ersten Antippen true,
+    /// noch bevor die Tastatur erscheint. Setzt AppRoot sie auf false, schließt der Composer.
+    var isActive: Binding<Bool> = .constant(false)
 
     private enum Field: Hashable { case title, details, link }
 
@@ -50,11 +53,13 @@ struct ComposerBar: View {
     init(type: EntryType? = nil,
          onSubmit: @escaping (EntryType, String) -> Void,
          onPhoto: @escaping (UIImage) -> Void = { _ in },
-         onSubmitDetailed: ((ComposerDraft) -> Void)? = nil) {
+         onSubmitDetailed: ((ComposerDraft) -> Void)? = nil,
+         isActive: Binding<Bool> = .constant(false)) {
         self.type = type
         self.onSubmit = onSubmit
         self.onPhoto = onPhoto
         self.onSubmitDetailed = onSubmitDetailed
+        self.isActive = isActive
     }
 
     /// Gespeicherter Typ (Standard: Termin).
@@ -90,6 +95,17 @@ struct ComposerBar: View {
                     .submitLabel(.send)
                     .onSubmit(submit)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    // Ruhezustand: unsichtbare Fläche über dem Textfeld. Beim Berühren erscheint der Backdrop sofort,
+                    // beim Loslassen wird das Textfeld fokussiert (Tastatur kommt).
+                    .overlay {
+                        if field == nil {
+                            Color.clear
+                                .contentShape(Rectangle())
+                                .gesture(DragGesture(minimumDistance: 0)
+                                    .onChanged { _ in activate() }
+                                    .onEnded { _ in field = .title })
+                        }
+                    }
 
                 if !expanded { trailingButton }
             }
@@ -123,7 +139,6 @@ struct ComposerBar: View {
         }
         .padding(expanded ? 14 : 6)
         .frame(minHeight: expanded ? 0 : 64) // Ruhehöhe: 56 + 8 pt
-        .background(alignment: .topLeading) { backdrop }
         .background { RainbowShimmer(intense: listening).clipShape(shape) }
         .glassEffect(.regular, in: shape)
         .animation(.smooth(duration: 0.3), value: expanded)
@@ -133,6 +148,11 @@ struct ComposerBar: View {
         .animation(.snappy, value: showLink)
         .photosPicker(isPresented: $showGallery, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { _, item in loadPhoto(item) }
+        .onChange(of: field) { _, new in if new != nil { Self.hideSuggestionBar() } }
+        .onChange(of: expanded) { _, new in
+            if new { activate() } else { setActive(false) }
+        }
+        .onChange(of: isActive.wrappedValue) { _, new in if !new && expanded { dismiss() } }
         .fullScreenCover(isPresented: $showBrainstorm) { BrainstormScreen() }
         .fullScreenCover(isPresented: $showCamera) {
             CameraPicker { image in
@@ -145,30 +165,28 @@ struct ComposerBar: View {
 
     // MARK: - Hintergrund
 
-    /// Abdunklung des gesamten Bildschirms hinter der Karte. Der Bereich wird per Offset aus den
-    /// globalen Koordinaten auf die volle Bildschirmgröße gezogen. Tippen darauf schließt den Composer.
-    private var backdrop: some View {
-        GeometryReader { geo in
-            let origin = geo.frame(in: .global).origin
-            let screen = Self.screenSize
-            ZStack {
-                Rectangle().fill(Color.black.opacity(0.60))
-                Rectangle().fill(.ultraThinMaterial).opacity(0.25)
-            }
-            .frame(width: screen.width, height: screen.height)
-            .contentShape(Rectangle())
-            .onTapGesture { dismiss() }
-            .offset(x: -origin.x, y: -origin.y)
+    private func activate() {
+        guard !isActive.wrappedValue else { return }
+        setActive(true)
+        // Falls die Berührung nicht zum Fokus führt (z. B. Wischen), Backdrop wieder ausblenden.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            if !expanded { setActive(false) }
         }
-        .opacity(expanded ? 1 : 0)
-        .allowsHitTesting(expanded)
-        .animation(.smooth(duration: 0.3), value: expanded)
     }
 
-    private static var screenSize: CGSize {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first?.screen.bounds.size ?? CGSize(width: 390, height: 844)
+    private func setActive(_ value: Bool) {
+        guard isActive.wrappedValue != value else { return }
+        withAnimation(.easeOut(duration: 0.18)) { isActive.wrappedValue = value }
+    }
+
+    /// Entfernt die (leere) Vorschlagsleiste über der Tastatur, damit der Composer tiefer sitzt.
+    private static func hideSuggestionBar() {
+        DispatchQueue.main.async {
+            guard let r = UIResponder.currentFirstResponder() else { return }
+            r.inputAssistantItem.leadingBarButtonGroups = []
+            r.inputAssistantItem.trailingBarButtonGroups = []
+            r.reloadInputViews()
+        }
     }
 
     private func dismiss() {
@@ -368,6 +386,17 @@ struct ComposerBar: View {
             photoItem = nil
         }
     }
+}
+
+extension UIResponder {
+    private static weak var captured: UIResponder?
+    /// Aktueller First Responder (z. B. das fokussierte Textfeld).
+    static func currentFirstResponder() -> UIResponder? {
+        captured = nil
+        UIApplication.shared.sendAction(#selector(captureFirstResponder), to: nil, from: nil, for: nil)
+        return captured
+    }
+    @objc private func captureFirstResponder() { UIResponder.captured = self }
 }
 
 // MARK: - Diktat

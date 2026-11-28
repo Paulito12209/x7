@@ -10,6 +10,7 @@ struct AppRoot: View {
     @State private var showSearch = false
     @State private var splashDone = false
     @State private var keyboardVisible = false
+    @State private var composerActive = false
 
     var body: some View {
         ZStack {
@@ -26,9 +27,18 @@ struct AppRoot: View {
         }
         .overlay { EdgePicker(selected: $tab) }
         .overlay(alignment: .bottom) {
-            ComposerBar(type: tab.defaultEntry) { type, text in
+            // Backdrop: dunkelt alles hinter dem Composer ab, sobald er angetippt wird. Tippen darauf schließt ihn.
+            Color.black.opacity(0.60) // Stärke der Abdunklung
+                .ignoresSafeArea()
+                .opacity(composerActive ? 1 : 0)
+                .allowsHitTesting(composerActive)
+                .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { composerActive = false } }
+        }
+        .overlay(alignment: .bottom) {
+            ComposerBar(type: tab.defaultEntry, onSubmit: { type, text in
                 QuickCapture.save(type: type, text: text, in: context)
-            } onSubmitDetailed: { QuickCapture.save($0, in: context) }
+            }, onSubmitDetailed: { QuickCapture.save($0, in: context) },
+               isActive: $composerActive)
             .padding(.horizontal, 12)
             .background(alignment: .top) { ComposerFade() }
             // Ohne Tastatur: negativer Wert rückt den Composer näher an den Geräterand.
