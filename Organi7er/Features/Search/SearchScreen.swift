@@ -22,14 +22,15 @@ struct SearchScreen: View {
     private var eventHits: [StHit] {
         guard !term.isEmpty else { return [] }
         return events
-            .filter { hit($0.title, $0.location, $0.note) }
+            .filter { hit($0.title, $0.location, $0.note, contactText($0.contact)) }
             .sorted { ($0.start ?? .distantFuture) < ($1.start ?? .distantFuture) }
             .map { e in
                 StHit(
                     icon: EntryType.event.icon,
                     color: Theme.calendarInk(e.calendarName),
                     title: e.title,
-                    subtitle: [stWhen(e), e.location].filter { !$0.isEmpty }.joined(separator: " · ")
+                    subtitle: [stWhen(e), e.location].filter { !$0.isEmpty }.joined(separator: " · "),
+                    contact: e.contact
                 )
             }
     }
@@ -37,7 +38,7 @@ struct SearchScreen: View {
     private var taskHits: [StHit] {
         guard !term.isEmpty else { return [] }
         return tasks
-            .filter { hit($0.title, $0.note, $0.listName) }
+            .filter { hit($0.title, $0.note, $0.listName, contactText($0.contact)) }
             .sorted { ($0.dueAt ?? .distantFuture) < ($1.dueAt ?? .distantFuture) }
             .map { t in
                 let due = t.dueAt.map { "Fällig " + $0.formatted(.dateTime.day().month(.abbreviated).locale(stLocale)) } ?? "Ohne Datum"
@@ -45,7 +46,8 @@ struct SearchScreen: View {
                     icon: EntryType.task.icon,
                     color: EntryType.task.ink,
                     title: t.title,
-                    subtitle: [due, t.listName].filter { !$0.isEmpty }.joined(separator: " · ")
+                    subtitle: [due, t.listName].filter { !$0.isEmpty }.joined(separator: " · "),
+                    contact: t.contact
                 )
             }
     }
@@ -53,15 +55,22 @@ struct SearchScreen: View {
     private var noteHits: [StHit] {
         guard !term.isEmpty else { return [] }
         return notes
-            .filter { hit($0.title, $0.body) }
+            .filter { hit($0.title, $0.body, contactText($0.contact)) }
             .map { n in
                 StHit(
                     icon: EntryType.note.icon,
                     color: EntryType.note.ink,
                     title: n.title.isEmpty ? "Ohne Titel" : n.title,
-                    subtitle: String(n.body.prefix(90))
+                    subtitle: String(n.body.prefix(90)),
+                    contact: n.contact
                 )
             }
+    }
+
+    /// Name und weitere Namen des verknüpften Kontakts, damit „Mama“ auch verknüpfte Einträge findet.
+    private func contactText(_ c: Contact?) -> String {
+        guard let c else { return "" }
+        return ([c.name] + c.aliases).joined(separator: " ")
     }
 
     private var total: Int {
@@ -146,6 +155,7 @@ struct StHit: Identifiable {
     let color: Color
     let title: String
     let subtitle: String
+    var contact: Contact? = nil
 }
 
 private struct StSection: View {
@@ -166,23 +176,29 @@ private struct StSection: View {
 
 private struct StRow: View {
     let hit: StHit
+    /// Zeile liegt auf dem (abgedunkelten) Kontaktbild → Schrift `onMedia`.
+    private var onImage: Bool { hit.contact?.cardImageData != nil }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: hit.icon)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(hit.color)
-                .frame(width: 22)
-                .padding(.top, 2)
+            if let c = hit.contact {
+                ContactAvatar(contact: c, size: 26)
+            } else {
+                Image(systemName: hit.icon)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(hit.color)
+                    .frame(width: 22)
+                    .padding(.top, 2)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(hit.title)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.text)
+                    .foregroundStyle(onImage ? Theme.onMedia : Theme.text)
                     .lineLimit(1)
                 if !hit.subtitle.isEmpty {
                     Text(hit.subtitle)
                         .font(.subheadline)
-                        .foregroundStyle(Theme.textMuted)
+                        .foregroundStyle(onImage ? Theme.onMedia.opacity(0.85) : Theme.textMuted)
                         .lineLimit(2)
                 }
             }
@@ -190,6 +206,9 @@ private struct StRow: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background {
+            if let data = hit.contact?.cardImageData { ContactBackdrop(data: data, dim: 0.7) } else { Theme.surface }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }

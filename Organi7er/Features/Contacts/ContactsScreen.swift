@@ -162,6 +162,29 @@ struct ContactAvatar: View {
     }
 }
 
+/// Kartenhintergrund mit dem Bild eines Kontakts: Bild füllend, dunkler Verlauf für lesbare weiße Schrift.
+/// Wird nur gezeigt, wenn der Kontakt ein Bild hat (`contact.cardImageData`).
+struct ContactBackdrop: View {
+    let data: Data
+    /// Abdunklung unten/links (0…1); höher = Text besser lesbar, Bild dunkler.
+    var dim: Double = 0.62
+
+    var body: some View {
+        Color.clear
+            .overlay {
+                if let img = UIImage(data: data) { Image(uiImage: img).resizable().scaledToFill() }
+            }
+            .overlay {
+                LinearGradient(stops: [
+                    .init(color: Theme.mediaScrim.opacity(dim * 0.55), location: 0),
+                    .init(color: Theme.mediaScrim.opacity(dim * 0.35), location: 0.45),
+                    .init(color: Theme.mediaScrim.opacity(dim), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            }
+            .clipped()
+    }
+}
+
 enum ContactBirthday {
     static func text(_ date: Date, hasYear: Bool) -> String {
         let style = Date.FormatStyle.dateTime.day().month(.wide).locale(Locale(identifier: "de_DE"))

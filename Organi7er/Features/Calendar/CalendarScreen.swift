@@ -378,6 +378,8 @@ private struct CalEventRow: View {
 
     private var isDone: Bool { event.status == .done }
     private var isCancelled: Bool { event.subStatus == .cancelled }
+    /// Karte liegt auf dem (abgedunkelten) Kontaktbild → Schrift `onMedia`, in beiden Modi gleich.
+    private var onImage: Bool { event.contact?.cardImageData != nil }
 
     private var rangeText: String {
         if event.allDay { return "ganztägig" }
@@ -413,14 +415,14 @@ private struct CalEventRow: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(event.title)
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(isDone || isCancelled ? Theme.textSoft : Theme.text)
+                        .foregroundStyle(onImage ? Theme.onMedia.opacity(isDone || isCancelled ? 0.7 : 1) : (isDone || isCancelled ? Theme.textSoft : Theme.text))
                         .strikethrough(isDone)
                         .lineLimit(2)
                     HStack(spacing: 6) {
                         if !meta.isEmpty {
                             Text(meta)
                                 .font(.subheadline)
-                                .foregroundStyle(Theme.textMuted)
+                                .foregroundStyle(onImage ? Theme.onMedia.opacity(0.85) : Theme.textMuted)
                                 .lineLimit(1)
                         }
                         if let sub = event.subStatus {
@@ -435,8 +437,23 @@ private struct CalEventRow: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
-            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .frame(maxWidth: .infinity, minHeight: event.contact?.cardImageData == nil ? 64 : 96, alignment: .leading)
+            .overlay(alignment: .topTrailing) {
+                if let c = event.contact {
+                    ContactAvatar(contact: c, size: 26)
+                        .overlay(Circle().stroke(Theme.onMedia.opacity(0.7), lineWidth: 1.5))
+                        .padding(10)
+                }
+            }
+            .background {
+                // Verknüpfter Kontakt mit Bild: Bild als Kartenhintergrund, sonst normale Fläche.
+                if let data = event.contact?.cardImageData {
+                    ContactBackdrop(data: data)
+                } else {
+                    Theme.surface
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .contentShape(Rectangle())
             .onTapGesture(perform: onOpen)
         }

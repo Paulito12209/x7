@@ -262,7 +262,8 @@ struct OverviewScreen: View {
             type: .event,
             title: e.title.isEmpty ? "Ohne Titel" : e.title,
             meta: meta,
-            image: e.imageData,
+            image: e.imageData ?? e.contact?.cardImageData,
+            contact: e.contact,
             focused: e.focused,
             openedAt: e.openedAt,
             createdAt: e.createdAt
@@ -283,7 +284,8 @@ struct OverviewScreen: View {
             type: .task,
             title: t.title.isEmpty ? "Ohne Titel" : t.title,
             meta: meta,
-            image: nil,
+            image: t.contact?.cardImageData,
+            contact: t.contact,
             focused: t.focused && t.status != .done,
             openedAt: t.openedAt,
             createdAt: t.createdAt
@@ -299,7 +301,8 @@ struct OverviewScreen: View {
             type: .note,
             title: title,
             meta: n.status == .draft ? "Notiz · Entwurf" : "Notiz",
-            image: nil,
+            image: n.contact?.cardImageData,
+            contact: n.contact,
             focused: n.focused,
             openedAt: n.openedAt,
             createdAt: n.createdAt
@@ -415,6 +418,8 @@ private struct OvEntry: Identifiable {
     let title: String
     let meta: String
     let image: Data?
+    /// Verknüpfter Kontakt (Bild als Kartenhintergrund bzw. Avatar in der Verlaufszeile).
+    let contact: Contact?
     let focused: Bool
     let openedAt: Date?
     let createdAt: Date
@@ -870,13 +875,24 @@ private struct OvFocusCard: View {
                     ], startPoint: .top, endPoint: .bottom)
                 }
                 .overlay { text(ink: Theme.onMedia, soft: Theme.onMedia.opacity(0.8)) }
+                .overlay(alignment: .topTrailing) { contactBadge }
                 .frame(width: 199, height: 112)
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .shadow(color: Theme.shadow, radius: 12, y: 6)
         } else {
             text(ink: Theme.text, soft: Theme.textSoft)
                 .frame(width: 148, height: 112, alignment: .topLeading)
+                .overlay(alignment: .topTrailing) { contactBadge }
                 .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+    }
+
+    /// Kleiner Avatar des verknüpften Kontakts oben rechts.
+    @ViewBuilder private var contactBadge: some View {
+        if let c = entry.contact {
+            ContactAvatar(contact: c, size: 24)
+                .overlay(Circle().stroke(Theme.onMedia.opacity(0.7), lineWidth: 1.5))
+                .padding(10)
         }
     }
 
@@ -915,6 +931,17 @@ private struct OvFeedList: View {
                 let first = i == 0
                 let last = i == entries.count - 1
                 OvFeedRow(entry: entry)
+                    .background {
+                        if let data = entry.contact?.cardImageData { ContactBackdrop(data: data, dim: 0.7) }
+                    }
+                    .clipShape(
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: first ? 16 : 4,
+                            bottomLeadingRadius: last ? 16 : 4,
+                            bottomTrailingRadius: last ? 16 : 4,
+                            topTrailingRadius: first ? 16 : 4
+                        )
+                    )
                     .background(
                         UnevenRoundedRectangle(
                             topLeadingRadius: first ? 16 : 4,
@@ -932,26 +959,33 @@ private struct OvFeedList: View {
 private struct OvFeedRow: View {
     let entry: OvEntry
 
+    /// Zeile liegt auf dem (abgedunkelten) Kontaktbild → Schrift `onMedia`.
+    private var onImage: Bool { entry.contact?.cardImageData != nil }
+
     var body: some View {
         let parts = entry.meta.components(separatedBy: " · ")
         let kind = parts.first ?? ""
         let draft = parts.contains("Entwurf")
         let rest = parts.dropFirst().filter { $0 != "Entwurf" }.joined(separator: " · ")
         HStack(spacing: 12) {
-            Image(systemName: entry.type.icon)
-                .font(.system(size: 17))
-                .foregroundStyle(Theme.text)
-                .frame(width: 34, height: 34)
-                .background(Theme.fillMuted, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            if let c = entry.contact {
+                ContactAvatar(contact: c, size: 34)
+            } else {
+                Image(systemName: entry.type.icon)
+                    .font(.system(size: 17))
+                    .foregroundStyle(Theme.text)
+                    .frame(width: 34, height: 34)
+                    .background(Theme.fillMuted, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.title)
                     .font(.body.weight(.medium))
-                    .foregroundStyle(Theme.text)
+                    .foregroundStyle(onImage ? Theme.onMedia : Theme.text)
                     .lineLimit(1)
                 HStack(spacing: 6) {
                     Text(rest.isEmpty ? kind : "\(kind) · \(rest)")
                         .font(.footnote)
-                        .foregroundStyle(Theme.textSoft)
+                        .foregroundStyle(onImage ? Theme.onMedia.opacity(0.8) : Theme.textSoft)
                         .lineLimit(1)
                     if draft {
                         Text("Entwurf")
@@ -966,7 +1000,7 @@ private struct OvFeedRow: View {
             Spacer(minLength: 8)
             Text(entry.when)
                 .font(.footnote)
-                .foregroundStyle(Theme.textSoft)
+                .foregroundStyle(onImage ? Theme.onMedia.opacity(0.8) : Theme.textSoft)
                 .lineLimit(1)
         }
         .padding(.horizontal, 14)
