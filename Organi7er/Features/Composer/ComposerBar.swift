@@ -684,6 +684,8 @@ struct CameraPicker: UIViewControllerRepresentable {
 struct ComposerDatePanel: View {
     @Binding var date: Date?
     @Binding var hasTime: Bool
+    /// Meldet die natürliche Höhe des Panels an AppRoot (damit der Composer nie überdeckt wird).
+    @Binding var contentHeight: CGFloat
     var withTime: Bool
     var tint: Color
     var onRemove: () -> Void
@@ -704,6 +706,13 @@ struct ComposerDatePanel: View {
     }
 
     @State private var showTime = false
+    private let wheelToAmPmGap: CGFloat = 32    // Abstand Zeitrad ↔ AM/PM
+    private let wheelHeight: CGFloat = 180     // sichtbare Höhe des Zeitrads (kappt den Leerraum um das native Rad)
+    private let amPmBottomGap: CGFloat = 20     // Abstand der AM/PM-Buttons zur Unterkante ihres Containers
+    private let bottomGap: CGFloat = 16         // Luft unter den Karten
+    private var screenW: CGFloat { UIScreen.main.bounds.width }
+    /// Breite der großen Karte (Kalender bzw. Uhrzeit-Räder); die kleine ist columnWidth.
+    private var wideW: CGFloat { screenW - inset - 10 - columnWidth }
 
     private var cal: Calendar {
         var c = Calendar.current
@@ -712,22 +721,30 @@ struct ComposerDatePanel: View {
         return c
     }
     private var current: Date { date ?? Date() }
+    private var timeMode: Bool { showTime && withTime }
     private var shape: UnevenRoundedRectangle {
         UnevenRoundedRectangle(topLeadingRadius: corner, topTrailingRadius: corner, style: .continuous)
     }
 
+    /// Uhrzeit-Ansicht: „Entfernen“ löscht nur die Uhrzeit (Datum bleibt, zurück zum Kalender). Kalender-Ansicht: alles entfernen.
+    private func removeTapped() {
+        if timeMode {
+            hasTime = false
+            setTimeMode(false)
+        } else {
+            onRemove()
+        }
+    }
+
+    private func setTimeMode(_ on: Bool) { withAnimation(.smooth(duration: 0.35)) { showTime = on } }
+
     var body: some View {
         VStack(spacing: 0) {
             header
-            ZStack(alignment: .top) {
-                if showTime && withTime {
-                    timeView.transition(.opacity.combined(with: .scale(scale: 0.96)))
-                } else {
-                    calendarView.transition(.opacity.combined(with: .scale(scale: 0.96)))
-                }
-            }
-            .animation(.smooth(duration: 0.3), value: showTime)
+            bodyRow
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { contentHeight = $0 }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // Das Sheet selbst ist Liquid Glass (leicht ins Tastatur-Grau getönt, 0 = klar, 1 = deckend)
         .glassEffect(.regular.tint(keyboardGray.opacity(0.55)), in: shape)
@@ -737,11 +754,11 @@ struct ComposerDatePanel: View {
 
     private var header: some View {
         ZStack {
-            Text(showTime && withTime ? "Uhrzeit" : "Datum")
+            Text(timeMode ? "Uhrzeit" : "Datum")
                 .font(.headline).foregroundStyle(Theme.text)
                 .contentTransition(.opacity)
             HStack {
-                Button(action: onRemove) {
+                Button(action: removeTapped) {
                     Text("Entfernen")
                         .font(.body)
                         .foregroundStyle(Theme.red)
@@ -764,13 +781,28 @@ struct ComposerDatePanel: View {
         .padding(.horizontal, inset)
         .padding(.top, inset)
         .padding(.bottom, 8)
-        .animation(.smooth(duration: 0.3), value: showTime)
     }
 
-    // MARK: Kalender + rechter Container
+    // MARK: Zwei Karten (Kalender-Ansicht ↔ gespiegelte Uhrzeit-Ansicht)
 
-    private var calendarView: some View {
+    /// Links: Kalender-Karte (groß) bzw. „Zum Kalender“ (schmal, bündig am linken Rand).
+    /// Rechts: Knopf-Karte (schmal, bündig am rechten Rand) bzw. Uhrzeit-Karte (groß).
+    private var bodyRow: some View {
         HStack(alignment: .top, spacing: 10) {
+            leftCard
+            rightCard
+        }
+        .padding(.leading, timeMode ? 0 : inset)
+        .padding(.trailing, timeMode ? inset : 0)
+        .padding(.top, 2)
+        .padding(.bottom, bottomGap)
+        // Höhe bestimmt der Kalender (liegt in der Uhrzeit-Ansicht unsichtbar weiter im Layout) -> das Sheet bleibt gleich hoch
+        .animation(.smooth(duration: 0.35), value: showTime)
+    }
+
+    private var leftCard: some View {
+        let r: CGFloat = timeMode ? 0 : cardRadius
+        return ZStack {
             DatePicker("Datum", selection: Binding(get: { current }, set: { setDay($0) }),
                        displayedComponents: [.date])
                 .datePickerStyle(.graphical)
@@ -780,21 +812,77 @@ struct ComposerDatePanel: View {
                 .tint(Theme.blue)
                 .colorScheme(.dark)
                 .padding(8)
-                .frame(maxWidth: .infinity)
-                .background(cardBackground(RoundedRectangle(cornerRadius: cardRadius, style: .continuous)))
-            sideCard
+                .frame(width: wideW)
+                .opacity(timeMode ? 0 : 1)
+                .allowsHitTesting(!timeMode)
+            // Oben + (nächster Tag), Mitte „Zum Kalender“ + Datum (gedreht), unten − (voriger Tag); getrennt durch Linien
+            VStack(spacing: 0) {
+                dayStepButton("plus", delta: 1, label: "Einen Tag später")
+                divider
+                Button { setTimeMode(false) } label: {
+                    HStack(spacing: 12) { // Abstand Icon ↔ Text (vorher 8)
+                        Image(systemName: "calendar").font(.title3) // Icon wieder groß
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Zum Kalender")
+                                .font(.system(size: 11, weight: .semibold)) // 2 pt kleiner (vorher 13)
+                                .foregroundStyle(Theme.text)
+                            Text(current.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)
+                                .locale(Locale(identifier: "de_DE"))))
+                                .font(.system(size: 14, weight: .medium)) // 2 pt größer (vorher 12)
+                                .foregroundStyle(Theme.textMuted)
+                                .contentTransition(.numericText())
+                        }
+                    }
+                    .foregroundStyle(Theme.text)
+                    .fixedSize()
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: columnWidth)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                divider
+                dayStepButton("minus", delta: -1, label: "Einen Tag früher")
+            }
+            .frame(width: columnWidth)
+            .frame(maxHeight: .infinity)
+            .opacity(timeMode ? 1 : 0)
+            .allowsHitTesting(timeMode)
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.leading, inset)
-        .padding(.top, 2)
-        .padding(.bottom, 12) // Luft unter den Containern (Home-Indikator-Bereich liegt darunter)
+        .frame(width: timeMode ? columnWidth : wideW)
+        .frame(maxHeight: .infinity)
+        .clipped()
+        .background(cardBackground(UnevenRoundedRectangle(topLeadingRadius: r, bottomLeadingRadius: r,
+                                                           bottomTrailingRadius: cardRadius, topTrailingRadius: cardRadius,
+                                                           style: .continuous)))
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: r, bottomLeadingRadius: r,
+                                          bottomTrailingRadius: cardRadius, topTrailingRadius: cardRadius, style: .continuous))
     }
 
-    /// Rechter Container: bündig bis an den Geräterand, nur links gerundet. Uhr + Pillen ohne eigenes Glas, getrennt durch Linien.
-    private var sideCard: some View {
+    private var rightCard: some View {
+        let r: CGFloat = timeMode ? cardRadius : 0
+        return ZStack {
+            sideColumn
+                .opacity(timeMode ? 0 : 1)
+                .allowsHitTesting(!timeMode)
+            timeContent
+                .opacity(timeMode ? 1 : 0)
+                .allowsHitTesting(timeMode)
+        }
+        .frame(width: timeMode ? wideW : columnWidth)
+        .frame(maxHeight: .infinity)
+        .clipped()
+        .background(cardBackground(UnevenRoundedRectangle(topLeadingRadius: cardRadius, bottomLeadingRadius: cardRadius,
+                                                           bottomTrailingRadius: r, topTrailingRadius: r, style: .continuous)))
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: cardRadius, bottomLeadingRadius: cardRadius,
+                                          bottomTrailingRadius: r, topTrailingRadius: r, style: .continuous))
+    }
+
+    /// Uhr-Button + Schnellauswahl-Pillen (ohne eigenes Glas, getrennt durch Linien).
+    private var sideColumn: some View {
         VStack(spacing: 0) {
             if withTime {
-                Button { showTime = true } label: {
+                Button { setTimeMode(true) } label: {
                     Image(systemName: hasTime ? "clock.badge.checkmark" : "clock")
                         .font(.title3)
                         .foregroundStyle(hasTime ? Theme.blue : Theme.text)
@@ -818,41 +906,81 @@ struct ComposerDatePanel: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .transition(.opacity)
             }
         }
         .frame(width: columnWidth)
-        .frame(maxHeight: .infinity)
-        .background(cardBackground(UnevenRoundedRectangle(topLeadingRadius: cardRadius, bottomLeadingRadius: cardRadius,
-                                                           bottomTrailingRadius: 0, topTrailingRadius: 0, style: .continuous)))
         .animation(.smooth(duration: 0.3), value: quickOptions.map(\.title))
+    }
+
+    /// Kleiner runder +/−-Button, höchstens so breit wie die Trennlinie (columnWidth − 20).
+    private func dayStepButton(_ icon: String, delta: Int, label: String) -> some View {
+        Button { shiftDay(delta) } label: {
+            Image(systemName: icon)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Theme.text)
+                .frame(width: columnWidth - 20, height: columnWidth - 20)
+                .background(Color.white.opacity(0.12), in: .circle) // Button-Hintergrund
+        }
+        .buttonStyle(.plain)
+        .frame(width: columnWidth, height: 64)
+        .accessibilityLabel(label)
+    }
+
+    private func shiftDay(_ delta: Int) {
+        withAnimation(.smooth(duration: 0.25)) {
+            setDay(cal.date(byAdding: .day, value: delta, to: current) ?? current)
+        }
     }
 
     private var divider: some View {
         Rectangle().fill(Color.white.opacity(0.12)).frame(width: columnWidth - 20, height: 1)
     }
 
-    // MARK: Uhrzeit
+    // MARK: Uhrzeit (Räder + AM/PM)
 
-    private var timeView: some View {
-        VStack(spacing: 12) {
+    private var hour: Int { cal.component(.hour, from: current) }
+
+    private var timeContent: some View {
+        VStack(spacing: wheelToAmPmGap) {
+            Spacer(minLength: 0) // Überschüssige Höhe oben; Rad + AM/PM sitzen unten
             DatePicker("Uhrzeit", selection: Binding(get: { current }, set: { date = $0; hasTime = true }),
                        displayedComponents: [.hourAndMinute])
                 .datePickerStyle(.wheel)
                 .labelsHidden()
-                .environment(\.locale, Locale(identifier: "de_DE"))
+                .environment(\.locale, Locale(identifier: "de_DE")) // 24-Stunden-Anzeige
                 .colorScheme(.dark)
-                .frame(maxWidth: 260)
-            Button { showTime = false } label: {
-                Label("Kalender", systemImage: "calendar")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.text)
-                    .padding(.horizontal, 16).frame(height: 40)
-                    .glassEffect(.regular.interactive(), in: .capsule)
+                .frame(width: wideW - 24).frame(height: wheelHeight).clipped()
+            // AM/PM als ein gemeinsamer Segment-Container (passt zu den Karten mit Trennlinien)
+            HStack(spacing: 0) {
+                halfDayButton("AM", active: hour < 12) { setHour(hour % 12) }
+                halfDayButton("PM", active: hour >= 12) { setHour(hour % 12 + 12) }
             }
-            .buttonStyle(.plain)
+            .padding(3)
+            .background(Color.white.opacity(0.08), in: .capsule)
         }
+        .frame(width: wideW)
         .padding(.top, 8)
+        .padding(.bottom, amPmBottomGap)
+    }
+
+    private func halfDayButton(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(active ? Color.white : Theme.textMuted)
+                .frame(width: 76, height: 36)
+                .background(active ? Theme.blue : Color.clear, in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .animation(.smooth(duration: 0.25), value: active)
+    }
+
+    /// Springt auf die gewünschte Stunde, Minuten bleiben.
+    private func setHour(_ h: Int) {
+        var c = cal.dateComponents([.year, .month, .day, .minute], from: current)
+        c.hour = h
+        date = cal.date(from: c)
+        hasTime = true
     }
 
     // MARK: Schnellauswahl

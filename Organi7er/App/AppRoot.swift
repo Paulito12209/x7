@@ -23,7 +23,7 @@ struct AppRoot: View {
     @State private var keyboardTick = 0
 
     /// Mindesthöhe des Datum-Panels (grafischer Kalender braucht mehr als die Tastatur).
-    private let datePanelHeight: CGFloat = 424
+    @State private var datePanelHeight: CGFloat = 424
     /// Höhe, auf der der Composer sitzt: Panel (mind. Tastaturhöhe) oder Tastatur.
     private var lift: CGFloat { showDate ? max(keyboardHeight, datePanelHeight) : keyboardHeight }
     /// Composer sitzt oberhalb von Tastatur bzw. Datum-Panel.
@@ -66,16 +66,17 @@ struct AppRoot: View {
             // der Abstand kommt immer aus der gemerkten Höhe -> beim Umschalten kein Springen.
             .padding(.bottom, raised ? lift - safeBottom + 8 : -12)
             .animation(.smooth(duration: 0.25), value: raised)
-            .animation(.smooth(duration: 0.3), value: lift)
+            .animation(.smooth(duration: 0.35), value: lift)
         }
         .overlay(alignment: .bottom) {
             // Datum-Panel (über dem Composer-Unterbau): nimmt genau den Platz der Tastatur ein (gleiche Höhe, ganz unten).
             if showDate {
-                ComposerDatePanel(date: $draftDate, hasTime: $draftHasTime, withTime: composerType != EntryType.task.rawValue, tint: tab.tint,
+                ComposerDatePanel(date: $draftDate, hasTime: $draftHasTime, contentHeight: $datePanelHeight, withTime: composerType != EntryType.task.rawValue, tint: tab.tint,
                                   onRemove: { draftDate = nil; draftHasTime = false; keyboardTick += 1 },
                                   onDone: { keyboardTick += 1 })
                     .frame(height: max(keyboardHeight, datePanelHeight))
                     .padding(.bottom, -safeBottom) // Unterkante = Geräterand, Höhe = Tastaturhöhe
+                    .animation(.smooth(duration: 0.35), value: datePanelHeight)
                     .transition(.move(edge: .bottom))
             }
         }
