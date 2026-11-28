@@ -3,8 +3,9 @@ import SwiftData
 
 /// Suche über Termine, Aufgaben und Notizen, portiert aus Android feature/search/Search.kt.
 /// Sheet-tauglich: eigener Fertig-Knopf. Treffer werden nur angezeigt, Tippen öffnet nichts Neues.
-struct SearchScreen: View {
-    @Environment(\.dismiss) private var dismiss
+/// Inhalt der Suche. Läuft im Such-Overlay (`SearchOverlay`), nicht mehr als Sheet.
+struct SearchContent: View {
+    @Environment(SearchPull.self) private var search
     @Query private var events: [Event]
     @Query private var tasks: [TaskItem]
     @Query private var notes: [Note]
@@ -78,26 +79,33 @@ struct SearchScreen: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    searchField
-                    results
-                }
-                .padding(.horizontal, Theme.margin)
-                .padding(.top, 12)
-                .padding(.bottom, 24)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                searchRow
+                results
             }
-            .scrollIndicators(.hidden)
-            .background(Theme.bg)
-            .navigationTitle("Suche")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Fertig") { dismiss() }.fontWeight(.semibold)
-                }
+            .padding(.horizontal, Theme.margin)
+            .padding(.top, search.safeTop + 8)
+            .padding(.bottom, 24)
+        }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        .onChange(of: search.phase) { _, phase in
+            switch phase {
+            case .open: focused = true          // Tastatur erst, wenn die Fläche steht
+            case .collapsing: focused = false
+            case .closed: query = ""
+            case .expanding: break
             }
-            .onAppear { focused = true }
+        }
+    }
+
+    private var searchRow: some View {
+        HStack(spacing: 12) {
+            searchField
+            Button("Fertig") { search.close() }
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Theme.textAccent)
         }
     }
 

@@ -55,8 +55,8 @@ enum Theme {
     static let fillMuted = Color(light: 0xE6E9EE, dark: 0x26282D)
     static let onFillMuted = text                                   // 15,4 / 13,7
 
-    /// Pillen-Button ohne Rand: 10 % heller als `bg` (Dunkel: bg + 10 % Weiß). Schrift: `onFillPill`.
-    static let fillPill = Color(light: 0xFFFFFF, dark: 0x232324)
+    /// Pillen-Button ohne Rand: nur dezent heller als `bg` (Dunkel: ≈ +10 % relativ zur Helligkeit, nicht +10 Punkte). Schrift: `onFillPill`.
+    static let fillPill = Color(light: 0xFFFFFF, dark: 0x161617)
     static let onFillPill = text                                    // Hell 17,6 / Dunkel ≈ 15,4
 
     /// Blau gefüllt (Auswahl, Planen, AM/PM aktiv, Fertig-Haken, Aufgaben).
@@ -83,6 +83,11 @@ enum Theme {
     /// Kontakte-Reiter (Grün). 0x2F8F5B wäre mit Weiß nur 4,0 : 1, daher etwas dunkler.
     static let fillContact = Color(hex: 0x25784C)
     static let onFillContact = Color.white                          // 5,4
+
+    /// Such-Pille beim Ziehen: füllt sich von rechts silbern. Schrift darauf: `onFillSearchPull`.
+    /// Hell: Silber 0xC3C8D0 gegen 0x0B1220 ≈ 11,1 : 1. Dunkel: 0xD9DDE3 gegen 0x0A0A0B ≈ 14,5 : 1 (Ziel ≥ 4,5 : 1).
+    static let fillSearchPull = Color(light: 0xC3C8D0, dark: 0xD9DDE3)
+    static let onFillSearchPull = Color(light: 0x0B1220, dark: 0x0A0A0B)
 
     /// Umgekehrt zum Modus (Logo-Kachel): hell = dunkle Kachel, dunkel = helle Kachel.
     static let fillInverse = text

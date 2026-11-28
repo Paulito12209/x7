@@ -105,6 +105,7 @@ struct NotesScreen: View {
                 }
             }
             .scrollIndicators(.hidden)
+            .pullToSearch()
             .scrollsToTop(on: scrollToTopTick)
         }
     }
@@ -186,6 +187,7 @@ struct NotesScreen: View {
             .padding(.bottom, 16)
         }
         .scrollIndicators(.hidden)
+        .pullToSearch()
         .scrollsToTop(on: scrollToTopTick)
     }
 

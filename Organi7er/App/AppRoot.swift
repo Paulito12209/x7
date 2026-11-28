@@ -10,7 +10,7 @@ struct AppRoot: View {
     @State private var showSettings = false
     /// Zählt hoch, wenn der aktive Reiter erneut getippt wird.
     @State private var reselectTick = 0
-    @State private var showSearch = false
+    @State private var search = SearchPull()
     @State private var splashDone = false
     @State private var keyboardVisible = false
     @State private var composerActive = false
@@ -43,11 +43,11 @@ struct AppRoot: View {
             Theme.bg.ignoresSafeArea()
             Group {
                 switch tab {
-                case .overview: OverviewScreen(scrollToTopTick: reselectTick, openSearch: { showSearch = true }, openSettings: { showSettings = true })
-                case .events: CalendarScreen(scrollToTopTick: reselectTick, openSearch: { showSearch = true }, openSettings: { showSettings = true })
-                case .tasks: TasksScreen(scrollToTopTick: reselectTick, openSearch: { showSearch = true }, openSettings: { showSettings = true })
-                case .notes: NotesScreen(scrollToTopTick: reselectTick, openSearch: { showSearch = true }, openSettings: { showSettings = true })
-                case .contacts: ContactsScreen(scrollToTopTick: reselectTick, openSearch: { showSearch = true }, openSettings: { showSettings = true })
+                case .overview: OverviewScreen(scrollToTopTick: reselectTick, openSearch: { search.open(byPull: false) }, openSettings: { showSettings = true })
+                case .events: CalendarScreen(scrollToTopTick: reselectTick, openSearch: { search.open(byPull: false) }, openSettings: { showSettings = true })
+                case .tasks: TasksScreen(scrollToTopTick: reselectTick, openSearch: { search.open(byPull: false) }, openSettings: { showSettings = true })
+                case .notes: NotesScreen(scrollToTopTick: reselectTick, openSearch: { search.open(byPull: false) }, openSettings: { showSettings = true })
+                case .contacts: ContactsScreen(scrollToTopTick: reselectTick, openSearch: { search.open(byPull: false) }, openSettings: { showSettings = true })
                 }
             }
             .safeAreaPadding(.bottom, 72 + BottomNav.composerBottom - 30) // 30 = bisheriger Abstand Composer → Geräterand
@@ -98,9 +98,18 @@ struct AppRoot: View {
             }
         }
         .ignoresSafeArea(.keyboard) // Abstand zur Tastatur/zum Panel regeln wir selbst (siehe oben)
+        // Such-Overlay: wächst aus der Such-Pille. Liegt über allem außer Splash (PLAN-SUCHE.md).
+        .overlay { SearchOverlay() }
         .overlay { if !splashDone { SplashView { splashDone = true } } }
-        .sheet(isPresented: $showSearch) { SearchScreen().appAppearance() }
         .sheet(isPresented: $showSettings) { SettingsScreen().appAppearance() }
+        .environment(search)
+        .onChange(of: composerActive || keyboardVisible || showDate, initial: true) { _, busy in
+            search.enabled = !busy   // Ziehen nur, wenn kein Composer, keine Tastatur, kein Datum-Panel offen
+        }
+        .onChange(of: tab) { _, _ in
+            search.progress = 0
+            search.headerPin = 0
+        }
         .onAppear(perform: readSafeBottom)
         .task {
             SampleData.seedIfNeeded(context)

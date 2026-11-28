@@ -134,6 +134,7 @@ struct TasksScreen: View {
                 .padding(.bottom, Self.listBottomInset)
             }
             .scrollIndicators(.hidden)
+            .pullToSearch()
             .scrollsToTop(on: scrollToTopTick)
         }
         .overlay(alignment: .bottom) { bottomOverlay }

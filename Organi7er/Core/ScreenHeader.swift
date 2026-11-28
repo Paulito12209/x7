@@ -13,6 +13,10 @@ struct ScreenHeader<Eyebrow: View, TitleTrailing: View>: View {
     /// Abstand Kopfzeile → Titel (ohne Eyebrow), global gleich.
     static var titleGap: CGFloat { 28 }
 
+    @Environment(SearchPull.self) private var search
+    /// Breite der Such-Pille, damit die Silber-Füllung von rechts genau passt.
+    @State private var pillWidth: CGFloat = 0
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
@@ -21,18 +25,36 @@ struct ScreenHeader<Eyebrow: View, TitleTrailing: View>: View {
                 GlassEffectContainer(spacing: 8) {
                     HStack(spacing: 8) {
                         Button(action: openSearch) {
-                            HStack(spacing: 8) {
-                                Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium))
-                                Text("Suchen").font(.system(size: 15))
-                            }
-                            .foregroundStyle(Theme.textMuted)
-                            .padding(.leading, 14).padding(.trailing, 24).frame(height: 42)
+                            searchPillLabel
+                                .foregroundStyle(Theme.textMuted)
+                                // Silber von rechts nach links, weiche Kante.
+                                .background {
+                                    Capsule().fill(Theme.fillSearchPull)
+                                        .mask(alignment: .trailing) { fillMask }
+                                }
+                                // Schrift wird dort dunkel, wo das Silber schon ist (gleiche Maske).
+                                .overlay {
+                                    searchPillLabel
+                                        .foregroundStyle(Theme.onFillSearchPull)
+                                        .mask(alignment: .trailing) { fillMask }
+                                }
+                                .opacity(search.pillLabelVisible ? 1 : 0)
+                                // Glas direkt auf dem Inhalt: Schrift und Silber liegen scharf über dem Glas.
+                                .glassEffect(.regular.interactive(), in: .capsule)
+                                // Voll gezogen: kleiner, weicher Ruck als Bestätigung.
+                                .scaleEffect(search.progress >= 1 ? 1.04 : 1)
+                                .animation(.spring(duration: 0.3, bounce: 0.35), value: search.progress >= 1)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pillWidth = $0 }
+                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { search.pillFrame = $0 }
                         }
-                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .buttonStyle(.plain)
                         HeaderProfileAvatar()
                     }
                 }
             }
+            // Beim Ziehen oben stehen bleiben: Inhalt wandert nach unten, die Kopfzeile nicht (PLAN-SUCHE.md).
+            .offset(y: -search.headerPin)
+            .zIndex(1)
             // Mit Eyebrow (z. B. Monat im Kalender) bleibt der alte Abstand, sonst überall 28 pt.
             let hasEyebrow = Eyebrow.self != EmptyView.self
             if hasEyebrow { eyebrow().padding(.top, 14) }
@@ -46,6 +68,31 @@ struct ScreenHeader<Eyebrow: View, TitleTrailing: View>: View {
             .padding(.top, hasEyebrow ? 14 : Self.titleGap)
         }
         .padding(.horizontal, Theme.margin).padding(.top, 8)
+    }
+}
+
+extension ScreenHeader {
+    /// Inhalt der Pille (Lupe + „Suchen“), in Endgröße. Farbe setzt der Aufrufer.
+    fileprivate var searchPillLabel: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium))
+            Text("Suchen").font(.system(size: 15))
+        }
+        .padding(.leading, 14).padding(.trailing, 24).frame(height: 42)
+    }
+
+    /// Maske der Silber-Füllung: wächst von rechts (`search.progress`, 0 … 1) und läuft links
+    /// über `feather` pt weich aus, damit Fläche und Schriftfarbe nicht hart umspringen.
+    fileprivate var fillMask: some View {
+        let feather: CGFloat = 16
+        return HStack(spacing: 0) {
+            LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing) // color-check: ok (Maske, nur Alpha)
+                .frame(width: feather)
+            Rectangle().frame(width: pillWidth * search.progress)
+        }
+        .frame(height: 42)
+        // Ganz am Anfang die weiche Kante mit einblenden, sonst erscheint sie schlagartig.
+        .opacity(min(1, search.progress * 8))
     }
 }
 

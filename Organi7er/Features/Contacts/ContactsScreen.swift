@@ -53,6 +53,7 @@ struct ContactsScreen: View {
                 }
             }
             .scrollIndicators(.hidden)
+            .pullToSearch()
             .scrollsToTop(on: scrollToTopTick)
         }
         .sheet(item: $selected) { CtContactDetail(contact: $0).appAppearance() }

@@ -72,6 +72,7 @@ struct OverviewScreen: View {
                 }
             }
             .scrollIndicators(.hidden)
+            .pullToSearch(pinsHeader: true)
             .onChange(of: scrollToTopTick) { _, _ in
                 withAnimation(.smooth) { proxy.scrollTo("ovTop", anchor: .top) }
             }

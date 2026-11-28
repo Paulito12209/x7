@@ -124,6 +124,7 @@ struct CalendarScreen: View {
                 .padding(.bottom, 16)
             }
             .scrollIndicators(.hidden)
+            .pullToSearch()
             .scrollsToTop(on: scrollToTopTick)
         }
         .sheet(isPresented: $showMonthPicker) { monthSheet.appAppearance() }
