@@ -41,6 +41,7 @@ struct AppRoot: View {
                 case .events: CalendarScreen(openSearch: { showSearch = true }, openSettings: { showSettings = true })
                 case .tasks: TasksScreen(openSearch: { showSearch = true }, openSettings: { showSettings = true })
                 case .notes: NotesScreen(openSearch: { showSearch = true }, openSettings: { showSettings = true })
+                case .contacts: ContactsScreen(openSearch: { showSearch = true }, openSettings: { showSettings = true })
                 }
             }
             .safeAreaPadding(.bottom, 72)

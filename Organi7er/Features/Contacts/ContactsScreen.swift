@@ -1,0 +1,320 @@
+import SwiftUI
+import SwiftData
+import PhotosUI
+import UIKit
+
+/// Kontakte-Reiter: eigene Kontaktliste der App (Name, Aliase, Geburtstag, Hintergrundbild).
+/// Kontakte werden hier angelegt (Plus-Knopf); später kommt der Import aus Apple-Kontakte dazu.
+struct ContactsScreen: View {
+    var openSearch: () -> Void = {}
+    var openSettings: () -> Void = {}
+
+    @Environment(\.modelContext) private var context
+    @Query(sort: \Contact.name) private var contacts: [Contact]
+    @State private var search = ""
+    @State private var selected: Contact?
+
+    private var visible: [Contact] {
+        let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return contacts }
+        return contacts.filter { c in
+            c.name.localizedStandardContains(q) || c.aliases.contains { $0.localizedStandardContains(q) }
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ScreenHeader(title: "Kontakte", openSearch: openSearch, openSettings: openSettings)
+            searchRow
+            ScrollView {
+                if visible.isEmpty {
+                    Text(contacts.isEmpty ? "Noch keine Kontakte. Lege mit + jemanden an, z. B. „Mama“." : "Nichts gefunden.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.textSoft)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, Theme.margin)
+                        .padding(.top, 20)
+                } else {
+                    LazyVStack(spacing: 2) {
+                        ForEach(Array(visible.enumerated()), id: \.element.persistentModelID) { index, contact in
+                            Button { selected = contact } label: {
+                                CtRow(contact: contact)
+                                    .background(Theme.surface, in: rowShape(first: index == 0, last: index == visible.count - 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, Theme.margin)
+                    .padding(.bottom, 16)
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+        .sheet(item: $selected) { CtContactDetail(contact: $0) }
+    }
+
+    private var searchRow: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.textSoft)
+                TextField("Kontakt suchen", text: $search)
+                    .foregroundStyle(Theme.text)
+                    .submitLabel(.search)
+                if !search.isEmpty {
+                    Button { search = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.textSoft)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Suche leeren")
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .glassEffect(.regular, in: .capsule)
+
+            Button(action: addContact) {
+                Image(systemName: "plus")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                    .frame(width: 44, height: 44)
+                    .glassEffect(.regular.interactive(), in: .circle)
+            }
+            .accessibilityLabel("Kontakt anlegen")
+        }
+        .padding(.horizontal, Theme.margin)
+    }
+
+    private func addContact() {
+        let c = Contact(name: "")
+        c.colorHex = Contact.palette[contacts.count % Contact.palette.count]
+        context.insert(c)
+        selected = c
+    }
+
+    /// Gemeinsame Kontur wie bei den Notizen: oben und unten rund, dazwischen schmale Fugen.
+    private func rowShape(first: Bool, last: Bool) -> UnevenRoundedRectangle {
+        UnevenRoundedRectangle(topLeadingRadius: first ? 16 : 4, bottomLeadingRadius: last ? 16 : 4,
+                               bottomTrailingRadius: last ? 16 : 4, topTrailingRadius: first ? 16 : 4, style: .continuous)
+    }
+}
+
+// MARK: - Zeile
+
+private struct CtRow: View {
+    let contact: Contact
+
+    private var linkedCount: Int { contact.events.count + contact.tasks.count + contact.notes.count }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ContactAvatar(contact: contact, size: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(contact.name.isEmpty ? "Ohne Namen" : contact.name)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Theme.text)
+                if let sub = subtitle {
+                    Text(sub).font(.footnote).foregroundStyle(Theme.textSoft).lineLimit(1)
+                }
+            }
+            Spacer()
+            if linkedCount > 0 {
+                Text("\(linkedCount)")
+                    .font(.footnote.weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(Theme.textMuted)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Theme.bg, in: .capsule)
+            }
+            Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Theme.textSoft)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .contentShape(Rectangle())
+    }
+
+    private var subtitle: String? {
+        var parts: [String] = []
+        if !contact.aliases.isEmpty { parts.append(contact.aliases.joined(separator: ", ")) }
+        if let b = contact.birthday { parts.append("🎂 " + ContactBirthday.text(b, hasYear: contact.birthdayHasYear)) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+// MARK: - Avatar (wiederverwendbar, z. B. später im Composer-Chip und auf Karten)
+
+struct ContactAvatar: View {
+    let contact: Contact
+    var size: CGFloat = 44
+
+    var body: some View {
+        Group {
+            if let data = contact.photoData ?? contact.backgroundData, let img = UIImage(data: data) {
+                Image(uiImage: img).resizable().scaledToFill()
+            } else {
+                ZStack {
+                    contact.color
+                    Text(contact.initials.isEmpty ? "?" : contact.initials)
+                        .font(.system(size: size * 0.38, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(.circle)
+    }
+}
+
+enum ContactBirthday {
+    static func text(_ date: Date, hasYear: Bool) -> String {
+        let style = Date.FormatStyle.dateTime.day().month(.wide).locale(Locale(identifier: "de_DE"))
+        return hasYear ? date.formatted(style.year()) : date.formatted(style)
+    }
+}
+
+// MARK: - Detail / Bearbeiten
+
+struct CtContactDetail: View {
+    @Bindable var contact: Contact
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @State private var aliasText = ""
+    @State private var confirmDelete = false
+    @State private var pickerItem: PhotosPickerItem?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    backgroundPreview
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+                Section("Name") {
+                    TextField("Name, z. B. Günther", text: $contact.name)
+                    TextField("Weitere Namen, z. B. Mama, Mutti", text: $aliasText)
+                        .onChange(of: aliasText) { _, new in
+                            contact.aliases = new.split(separator: ",")
+                                .map { $0.trimmingCharacters(in: .whitespaces) }
+                                .filter { !$0.isEmpty }
+                        }
+                }
+                Section {
+                    Toggle("Geburtstag", isOn: Binding(
+                        get: { contact.birthday != nil },
+                        set: { contact.birthday = $0 ? (contact.birthday ?? Date()) : nil }
+                    ))
+                    if contact.birthday != nil {
+                        DatePicker("Datum", selection: Binding(
+                            get: { contact.birthday ?? Date() },
+                            set: { contact.birthday = $0 }
+                        ), displayedComponents: .date)
+                        Toggle("Jahr bekannt", isOn: $contact.birthdayHasYear)
+                    }
+                }
+                Section("Farbe") {
+                    HStack(spacing: 12) {
+                        ForEach(Contact.palette, id: \.self) { hex in
+                            Button { contact.colorHex = hex } label: {
+                                Circle().fill(Color(hex: UInt32(hex, radix: 16) ?? 0))
+                                    .frame(width: 30, height: 30)
+                                    .overlay {
+                                        if contact.colorHex == hex {
+                                            Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(.white)
+                                        }
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Farbe \(hex)")
+                        }
+                    }
+                }
+                if !linked.isEmpty {
+                    Section("Verknüpft") {
+                        ForEach(linked, id: \.id) { item in
+                            Label(item.title, systemImage: item.icon)
+                        }
+                    }
+                }
+                Section("Notiz") {
+                    TextField("z. B. mag Rosen", text: $contact.note, axis: .vertical)
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.bg)
+            .navigationTitle(contact.name.isEmpty ? "Neuer Kontakt" : contact.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(role: .destructive) { confirmDelete = true } label: { Image(systemName: "trash") }
+                        .accessibilityLabel("Kontakt löschen")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Fertig") { dismiss() }.fontWeight(.semibold)
+                }
+            }
+            .confirmationDialog("Diesen Kontakt löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Löschen", role: .destructive) { context.delete(contact); dismiss() }
+                Button("Abbrechen", role: .cancel) {}
+            } message: {
+                Text("Verknüpfte Termine, Aufgaben und Notizen bleiben erhalten.")
+            }
+        }
+        .onAppear { aliasText = contact.aliases.joined(separator: ", ") }
+        .onDisappear {
+            // Leer angelegter Kontakt ohne Namen wird wieder entfernt.
+            if contact.name.trimmingCharacters(in: .whitespaces).isEmpty && contact.modelContext != nil {
+                context.delete(contact)
+            }
+        }
+        .onChange(of: pickerItem) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let img = UIImage(data: data), let jpg = img.jpegData(compressionQuality: 0.8) {
+                    contact.backgroundData = jpg
+                }
+                pickerItem = nil
+            }
+        }
+    }
+
+    /// Vorschau, wie das Bild später auf Karten erscheint, mit Knöpfen zum Ändern/Entfernen.
+    private var backgroundPreview: some View {
+        ZStack(alignment: .bottomLeading) {
+            Group {
+                if let data = contact.cardImageData, let img = UIImage(data: data) {
+                    Image(uiImage: img).resizable().scaledToFill()
+                } else {
+                    LinearGradient(colors: [contact.color, contact.color.opacity(0.4)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        .overlay { Text(contact.initials).font(.system(size: 56, weight: .semibold)).foregroundStyle(.white.opacity(0.85)) }
+                }
+            }
+            .frame(height: 180).frame(maxWidth: .infinity)
+            .clipped()
+
+            HStack(spacing: 8) {
+                PhotosPicker(selection: $pickerItem, matching: .images) {
+                    Label(contact.backgroundData == nil ? "Hintergrundbild" : "Bild ändern", systemImage: "photo")
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 12).frame(height: 34)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                }
+                if contact.backgroundData != nil {
+                    Button { contact.backgroundData = nil } label: {
+                        Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 34, height: 34)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                    }
+                    .accessibilityLabel("Hintergrundbild entfernen")
+                }
+            }
+            .foregroundStyle(.white)
+            .padding(12)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    private struct LinkedItem { let id: PersistentIdentifier; let title: String; let icon: String }
+    private var linked: [LinkedItem] {
+        contact.events.map { LinkedItem(id: $0.persistentModelID, title: $0.title, icon: EntryType.event.icon) }
+        + contact.tasks.map { LinkedItem(id: $0.persistentModelID, title: $0.title, icon: EntryType.task.icon) }
+        + contact.notes.map { LinkedItem(id: $0.persistentModelID, title: $0.title, icon: EntryType.note.icon) }
+    }
+}

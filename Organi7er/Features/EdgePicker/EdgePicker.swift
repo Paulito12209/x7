@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Edge Picker am rechten Rand (Android-Vorbild).
 /// Eingeklappt: schmaler Griff mit Farbton des aktiven Reiters.
-/// Aufgeklappt: Glas-Kerbe mit allen Reitern in fester Reihenfolge (Übersicht, Termine, Aufgaben, Notizen).
+/// Aufgeklappt: Glas-Kerbe mit allen Reitern in fester Reihenfolge (Übersicht, Termine, Aufgaben, Notizen, Kontakte).
+/// Sichtbar sind `visibleSlots` Reiter; weitere (Kontakte) liegen darunter und werden durch Scrollen in der Kerbe erreicht.
 /// Liegt als Overlay über der ganzen Szene; außerhalb des Griffs und der Kerbe sind Taps durchlässig.
 struct EdgePicker: View {
     @Binding var selected: AppTab
@@ -20,6 +21,8 @@ struct EdgePicker: View {
     @State private var rippleOrigin: CGPoint = .zero
     @State private var rippleRadius: CGFloat = 1
     @State private var rippleID = 0
+    /// Aktuelle Scroll-Position der Icon-Spalte (für den Ursprung der Farbwelle).
+    @State private var scrollOffset: CGFloat = 0
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -30,7 +33,7 @@ struct EdgePicker: View {
     }
 
     /// Feste Reihenfolge von oben nach unten (unabhängig vom aktiven Reiter).
-    private static let order: [AppTab] = [.overview, .events, .tasks, .notes]
+    private static let order: [AppTab] = [.overview, .events, .tasks, .notes, .contacts]
 
     // Maße: eingeklappt schmale Kerbe, aufgeklappt hohe Kerbe mit allen Reitern.
     // Die Rundung (curve) ist aufgeklappt deutlich länger als die Breite, damit der S-Bogen weich ausläuft.
@@ -40,6 +43,9 @@ struct EdgePicker: View {
     private static let openWidth: CGFloat = 58
     private static let openCurve: CGFloat = 100
     private static let slotStep: CGFloat = 54
+    /// So viele Reiter passen in die aufgeklappte Kerbe; der Rest (Kontakte) ist nur per Scrollen erreichbar
+    /// und lugt unten in der Rundung leicht hervor.
+    private static let visibleSlots = 4
     private static let iconSize: CGFloat = 46
     /// Abstand vom oberen/unteren Ende der Kerbe bis zum Rand des ersten/letzten Slots.
     private static let edgePad: CGFloat = 66
@@ -69,7 +75,7 @@ struct EdgePicker: View {
 
     /// Gerader Teil + Rundungen: Icon-Stapel plus je ein kleiner Rand oben und unten (Icons reichen in die Rundungszone).
     private var openHeight: CGFloat {
-        Self.slotStep * CGFloat(Self.order.count) + Self.edgePad * 2
+        Self.slotStep * CGFloat(min(Self.order.count, Self.visibleSlots)) + Self.edgePad * 2
     }
 
     var body: some View {
@@ -188,28 +194,57 @@ struct EdgePicker: View {
     }
 
     private var icons: some View {
-        VStack(spacing: Self.slotStep - Self.iconSize) {
-            ForEach(Self.order) { tab in
-                let active = tab == selected
-                Button {
-                    choose(tab)
-                } label: {
-                    Image(systemName: tab.icon)
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.white.opacity(active ? 1 : 0.45))
-                        .frame(width: Self.iconSize, height: Self.iconSize)
-                        .contentShape(Rectangle())
-                        // Feste Position; beim Aufklappen von rechts einblenden, aktiver Reiter startet zuerst.
-                        .offset(x: expanded || reduceMotion ? 0 : Self.iconSlideOffset)
-                        .opacity(expanded ? 1 : 0)
-                        .animation(iconAnimation(active: active), value: expanded)
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+              VStack(spacing: 0) {
+                Color.clear.frame(height: 0).id("top")
+                VStack(spacing: Self.slotStep - Self.iconSize) {
+                    ForEach(Self.order) { tab in
+                        let active = tab == selected
+                        Button {
+                            choose(tab)
+                        } label: {
+                            Image(systemName: tab.icon)
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(.white.opacity(active ? 1 : 0.45))
+                                .frame(width: Self.iconSize, height: Self.iconSize)
+                                .contentShape(Rectangle())
+                                // Feste Position; beim Aufklappen von rechts einblenden, aktiver Reiter startet zuerst.
+                                .offset(x: expanded || reduceMotion ? 0 : Self.iconSlideOffset)
+                                .opacity(expanded ? 1 : 0)
+                                .animation(iconAnimation(active: active), value: expanded)
+                        }
+                        .buttonStyle(.plain)
+                        .id(tab)
+                        .accessibilityLabel(tab.title)
+                        .accessibilityAddTraits(active ? .isSelected : [])
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tab.title)
-                .accessibilityAddTraits(active ? .isSelected : [])
+                .frame(width: Self.openWidth)
+                // Oben/unten Platz bis zur Rundung, damit die ersten vier Icons genau wie vorher sitzen.
+                .padding(.vertical, Self.edgePad + (Self.slotStep - Self.iconSize) / 2)
+                Color.clear.frame(height: 0).id("end")
+              }
+            }
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDisabled(!expanded)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, y in
+                scrollOffset = y
+                if expanded { activity &+= 1 } // Scrollen hält die Kerbe offen
+            }
+            .onChange(of: expanded) { _, open in
+                // Beim Aufklappen den aktiven Reiter in Sicht bringen (z. B. Kontakte), sonst nach oben.
+                guard open else { return }
+                let index = Self.order.firstIndex(of: selected) ?? 0
+                var t = Transaction(); t.disablesAnimations = true
+                withTransaction(t) {
+                    // Ganz unten liegt der letzte Reiter genau auf dem vierten Platz.
+                    proxy.scrollTo(index >= Self.visibleSlots ? "end" : "top", anchor: index >= Self.visibleSlots ? .bottom : .top)
+                }
             }
         }
-        .frame(width: Self.openWidth)
+        .frame(width: Self.openWidth, height: openHeight)
     }
 
     /// Aufklappen: gestaffelte Feder (aktiver Reiter vorn, Rest gemeinsam danach); Zuklappen: schnell aus.
@@ -269,8 +304,7 @@ struct EdgePicker: View {
 
     /// Mittelpunkt des Icons in Slot `index` (Koordinaten der aufgeklappten Kerbe).
     private func slotOrigin(_ index: Int) -> CGPoint {
-        let count = CGFloat(Self.order.count)
-        let y = openHeight / 2 + (CGFloat(index) - (count - 1) / 2) * Self.slotStep
+        let y = Self.edgePad + (CGFloat(index) + 0.5) * Self.slotStep - scrollOffset
         return CGPoint(x: Self.openWidth / 2, y: y)
     }
 

@@ -11,6 +11,8 @@ struct OverviewScreen: View {
     @Query private var events: [Event]
     @Query private var tasks: [TaskItem]
     @Query private var notes: [Note]
+    @Query(sort: \Contact.name) private var contacts: [Contact]
+    @State private var openContact: Contact?
 
     /// Gewählter Tag (Beginn des Tages). Die sieben Karten zeigen die Woche (Mo–So) dieses Tages.
     @State private var selected: Date = ovCal.startOfDay(for: .now)
@@ -50,6 +52,9 @@ struct OverviewScreen: View {
                         if !focus.isEmpty {
                             focusSection(focus)
                         }
+                        if !contacts.isEmpty {
+                            contactsSection(now: now)
+                        }
                         feedSection(opened: opened, created: created)
                     }
                     .padding(.horizontal, Theme.margin)
@@ -59,6 +64,7 @@ struct OverviewScreen: View {
             }
             .scrollIndicators(.hidden)
         }
+        .sheet(item: $openContact) { CtContactDetail(contact: $0) }
     }
 
     // MARK: Kopf
@@ -106,6 +112,42 @@ struct OverviewScreen: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(items) { OvFocusCard(entry: $0) }
+                }
+                .padding(.vertical, 4)
+            }
+            .contentMargins(.horizontal, Theme.margin, for: .scrollContent)
+            .padding(.horizontal, -Theme.margin)
+        }
+    }
+
+    /// Runde Kontakt-Bilder in einer Reihe; wer als Nächstes Geburtstag hat, steht vorn.
+    private func contactsSection(now: Date) -> some View {
+        let sorted = contacts.filter { !$0.name.isEmpty }.sorted { a, b in
+            switch (a.nextBirthday(after: now), b.nextBirthday(after: now)) {
+            case let (x?, y?): x < y
+            case (_?, nil): true
+            case (nil, _?): false
+            default: a.name.localizedCompare(b.name) == .orderedAscending
+            }
+        }
+        return VStack(alignment: .leading, spacing: 14) {
+            OvSectionTitle("Kontakte")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(sorted) { c in
+                        Button { openContact = c } label: {
+                            VStack(spacing: 6) {
+                                ContactAvatar(contact: c, size: 60)
+                                Text(c.name).font(.footnote.weight(.medium)).foregroundStyle(Theme.text).lineLimit(1)
+                                if let days = c.daysUntilBirthday(from: now), days <= 30 {
+                                    Text(days == 0 ? "🎂 Heute" : "🎂 in \(days) T.")
+                                        .font(.caption2).foregroundStyle(Theme.textSoft)
+                                }
+                            }
+                            .frame(width: 72)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .padding(.vertical, 4)
             }
