@@ -8,6 +8,8 @@ struct AppRoot: View {
     @Environment(\.modelContext) private var context
     @State private var tab: AppTab = .overview
     @State private var showSettings = false
+    /// Zählt hoch, wenn der aktive Reiter erneut getippt wird.
+    @State private var reselectTick = 0
     @State private var showSearch = false
     @State private var splashDone = false
     @State private var keyboardVisible = false
@@ -41,11 +43,11 @@ struct AppRoot: View {
             Theme.bg.ignoresSafeArea()
             Group {
                 switch tab {
-                case .overview: OverviewScreen(openSearch: { showSearch = true }, openSettings: { showSettings = true })
-                case .events: CalendarScreen(openSearch: { showSearch = true }, openSettings: { showSettings = true })
-                case .tasks: TasksScreen(openSearch: { showSearch = true }, openSettings: { showSettings = true })
-                case .notes: NotesScreen(openSearch: { showSearch = true }, openSettings: { showSettings = true })
-                case .contacts: ContactsScreen(openSearch: { showSearch = true }, openSettings: { showSettings = true })
+                case .overview: OverviewScreen(scrollToTopTick: reselectTick, openSearch: { showSearch = true }, openSettings: { showSettings = true })
+                case .events: CalendarScreen(scrollToTopTick: reselectTick, openSearch: { showSearch = true }, openSettings: { showSettings = true })
+                case .tasks: TasksScreen(scrollToTopTick: reselectTick, openSearch: { showSearch = true }, openSettings: { showSettings = true })
+                case .notes: NotesScreen(scrollToTopTick: reselectTick, openSearch: { showSearch = true }, openSettings: { showSettings = true })
+                case .contacts: ContactsScreen(scrollToTopTick: reselectTick, openSearch: { showSearch = true }, openSettings: { showSettings = true })
                 }
             }
             .safeAreaPadding(.bottom, 72 + BottomNav.composerBottom - 30) // 30 = bisheriger Abstand Composer → Geräterand
@@ -77,7 +79,7 @@ struct AppRoot: View {
         .overlay(alignment: .bottom) {
             // Navigation: fest am unteren Rand, wandert nicht mit der Tastatur (liegt dahinter) und
             // blendet aus, sobald der Composer aktiv ist.
-            BottomNav(tab: $tab, openSettings: { showSettings = true })
+            BottomNav(tab: $tab, openSettings: { showSettings = true }, onReselect: { reselectTick &+= 1 })
                 .padding(.bottom, BottomNav.bottomGap - safeBottom)
                 .opacity(raised || composerActive ? 0 : 1)
                 .allowsHitTesting(!(raised || composerActive))

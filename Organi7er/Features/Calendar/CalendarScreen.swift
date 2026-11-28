@@ -49,6 +49,8 @@ private func calAgo(_ d: Date) -> String {
 
 /// Termine: Kopfzeile mit Monat (Tippen = Monatswahl) und „Heute“, Segment, Wochenleiste, Farblegende, Tagesliste.
 struct CalendarScreen: View {
+    /// Ändert sich bei erneutem Tipp auf den aktiven Reiter: nach oben scrollen.
+    var scrollToTopTick = 0
     var openSearch: () -> Void = {}
     var openSettings: () -> Void = {}
 
@@ -122,6 +124,7 @@ struct CalendarScreen: View {
                 .padding(.bottom, 16)
             }
             .scrollIndicators(.hidden)
+            .scrollsToTop(on: scrollToTopTick)
         }
         .sheet(isPresented: $showMonthPicker) { monthSheet.appAppearance() }
         .sheet(item: $editing) { e in

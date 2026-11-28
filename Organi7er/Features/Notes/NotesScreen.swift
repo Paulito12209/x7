@@ -6,6 +6,8 @@ import UIKit
 /// Notizen-Reiter, portiert aus Android feature/notes/Notes.kt (Segment, Suche, Filter, Feed nach Tagen).
 /// Anlegen läuft über den Composer, deshalb hier kein eigener Neu-Knopf.
 struct NotesScreen: View {
+    /// Ändert sich bei erneutem Tipp auf den aktiven Reiter: nach oben scrollen.
+    var scrollToTopTick = 0
     var openSearch: () -> Void = {}
     var openSettings: () -> Void = {}
 
@@ -103,6 +105,7 @@ struct NotesScreen: View {
                 }
             }
             .scrollIndicators(.hidden)
+            .scrollsToTop(on: scrollToTopTick)
         }
     }
 
@@ -183,6 +186,7 @@ struct NotesScreen: View {
             .padding(.bottom, 16)
         }
         .scrollIndicators(.hidden)
+        .scrollsToTop(on: scrollToTopTick)
     }
 
     /// Karten mit gemeinsamer Kontur: oben und unten rund, dazwischen schmale Fugen.

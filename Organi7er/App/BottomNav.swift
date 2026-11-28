@@ -10,6 +10,8 @@ import SwiftUI
 struct BottomNav: View {
     @Binding var tab: AppTab
     var openSettings: () -> Void
+    /// Wird aufgerufen, wenn der bereits aktive Reiter erneut getippt wird (Screen scrollt nach oben).
+    var onReselect: () -> Void = {}
 
     /// Reiter, die im Chevron-Menü liegen.
     static let more: [AppTab] = [.tasks, .notes, .contacts]
@@ -51,7 +53,7 @@ struct BottomNav: View {
         let active = tab == t
         return Button {
             haptic &+= 1
-            tab = t
+            if tab == t { onReselect() } else { tab = t }
         } label: {
             icon(active ? t.iconFilled : t.icon, active: active)
         }

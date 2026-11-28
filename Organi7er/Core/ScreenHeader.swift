@@ -96,3 +96,21 @@ extension ScreenHeader where Eyebrow == EmptyView {
         self.init(title: title, openSearch: openSearch, openSettings: openSettings, eyebrow: { EmptyView() }, titleTrailing: titleTrailing)
     }
 }
+
+/// Scrollt die ScrollView weich nach oben, sobald `tick` sich ändert (erneuter Tipp auf den aktiven Reiter).
+private struct ScrollToTopOnTick: ViewModifier {
+    let tick: Int
+    @State private var position = ScrollPosition(edge: .top)
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($position)
+            .onChange(of: tick) { _, _ in
+                withAnimation(.smooth) { position.scrollTo(edge: .top) }
+            }
+    }
+}
+
+extension View {
+    func scrollsToTop(on tick: Int) -> some View { modifier(ScrollToTopOnTick(tick: tick)) }
+}

@@ -6,6 +6,8 @@ import UIKit
 /// Kontakte-Reiter: eigene Kontaktliste der App (Name, Aliase, Geburtstag, Hintergrundbild).
 /// Neu anlegen über den Composer; Menü „Importieren“: aus Apple-Kontakte übernehmen, Fotos/Geburtstage abgleichen (siehe ContactImport.swift).
 struct ContactsScreen: View {
+    /// Ändert sich bei erneutem Tipp auf den aktiven Reiter: nach oben scrollen.
+    var scrollToTopTick = 0
     var openSearch: () -> Void = {}
     var openSettings: () -> Void = {}
 
@@ -51,6 +53,7 @@ struct ContactsScreen: View {
                 }
             }
             .scrollIndicators(.hidden)
+            .scrollsToTop(on: scrollToTopTick)
         }
         .sheet(item: $selected) { CtContactDetail(contact: $0).appAppearance() }
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {

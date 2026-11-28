@@ -73,6 +73,8 @@ private func tskOverline(_ text: String, danger: Bool = false) -> some View {
 /// Aufgaben: Kopfzeile mit Sortierknopf, Segment (Entwürfe · Aktiv · Erledigt), gruppierte Liste.
 /// Abhaken zeigt eine Rückgängig-Leiste.
 struct TasksScreen: View {
+    /// Ändert sich bei erneutem Tipp auf den aktiven Reiter: nach oben scrollen.
+    var scrollToTopTick = 0
     var openSearch: () -> Void = {}
     var openSettings: () -> Void = {}
 
@@ -132,6 +134,7 @@ struct TasksScreen: View {
                 .padding(.bottom, Self.listBottomInset)
             }
             .scrollIndicators(.hidden)
+            .scrollsToTop(on: scrollToTopTick)
         }
         .overlay(alignment: .bottom) { bottomOverlay }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in

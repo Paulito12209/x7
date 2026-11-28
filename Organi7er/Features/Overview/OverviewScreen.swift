@@ -5,6 +5,8 @@ import UIKit
 /// Übersicht, Port der Android-Übersicht (feature/overview): Kopf auf dunkler Punktlandschaft mit sieben Tageskarten,
 /// KW-Auswahl, „Im Fokus“ und „Zuletzt“. Daten per @Query. Einträge öffnen noch nichts, weil die Signatur keine Callbacks dafür hat.
 struct OverviewScreen: View {
+    /// Ändert sich, wenn der Übersicht-Reiter erneut getippt wird: dann nach oben scrollen.
+    var scrollToTopTick = 0
     var openSearch: () -> Void = {}
     var openSettings: () -> Void = {}
 
@@ -48,9 +50,10 @@ struct OverviewScreen: View {
 
         ZStack {
             Theme.bg.ignoresSafeArea()
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
-                    hero(days: days, weeks: weeks)
+                    hero(days: days, weeks: weeks).id("ovTop")
                     VStack(alignment: .leading, spacing: 34) {
                         if !focus.isEmpty || focusKind != nil || all.contains(where: \.focused) {
                             focusSection(focus)
@@ -69,6 +72,10 @@ struct OverviewScreen: View {
                 }
             }
             .scrollIndicators(.hidden)
+            .onChange(of: scrollToTopTick) { _, _ in
+                withAnimation(.smooth) { proxy.scrollTo("ovTop", anchor: .top) }
+            }
+            }
         }
         .sheet(item: $openContact) { CtContactDetail(contact: $0).appAppearance() }
     }
