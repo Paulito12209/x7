@@ -71,10 +71,17 @@ struct SettingsScreen: View {
                     .pickerStyle(.segmented)
                 }
 
-                Section("Übersicht") {
+                Section("Kalender") {
                     Picker("Woche beginnt am", selection: $weekStart) {
                         Text("Montag").tag(2)
                         Text("Sonntag").tag(1)
+                    }
+                    Button { showCalendars = true } label: {
+                        HStack {
+                            Label("Kalender verwalten", systemImage: "calendar")
+                            Spacer()
+                            Text("\(calendars.count) Kalender").foregroundStyle(Theme.textSoft)
+                        }
                     }
                 }
 
@@ -89,17 +96,9 @@ struct SettingsScreen: View {
                     Toggle("Entwürfe nach 7 Tagen erinnern", isOn: $draftReminder)
                 }
 
-                VoiceProfileSection()
                 VoiceSettingsSection()
 
-                Section("Konten und Daten") {
-                    Button { showCalendars = true } label: {
-                        HStack {
-                            Label("Kalender", systemImage: "calendar")
-                            Spacer()
-                            Text("\(calendars.count) Kalender").foregroundStyle(Theme.textSoft)
-                        }
-                    }
+                Section("Daten") {
                     Button { prepareExport() } label: {
                         Label("Sicherung exportieren", systemImage: "square.and.arrow.up")
                     }
