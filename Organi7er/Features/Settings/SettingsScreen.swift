@@ -89,6 +89,8 @@ struct SettingsScreen: View {
                     Toggle("Entwürfe nach 7 Tagen erinnern", isOn: $draftReminder)
                 }
 
+                VoiceSettingsSection()
+
                 Section("Konten und Daten") {
                     Button { showCalendars = true } label: {
                         HStack {
