@@ -291,14 +291,8 @@ struct EdgePicker: View {
     }
 
     /// Farbton der Kerbe je Reiter (kräftig genug, damit der Wechsel sichtbar ist).
-    private static func tint(for tab: AppTab) -> Color {
-        switch tab {
-        case .overview: Color(hex: 0x4B5159)   // Dunkel-Silber (zum Testen; heller: 0x5E656E)
-        case .events: Color(hex: 0x3F63A8)     // Navy-Blau, etwas heller als Theme.navyLight für dunklen Grund
-        case .tasks: Theme.primary             // Blau
-        case .notes: Color(hex: 0xB8901F)      // Gold
-        }
-    }
+    /// Farben stehen in AppTab.tint (gemeinsam mit dem Composer).
+    private static func tint(for tab: AppTab) -> Color { tab.tint }
 }
 
 /// Animationswerte der Farbwelle: Fortschritt (0…1) und Helligkeits-Nachpuls.

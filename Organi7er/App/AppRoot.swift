@@ -11,6 +11,21 @@ struct AppRoot: View {
     @State private var splashDone = false
     @State private var keyboardVisible = false
     @State private var composerActive = false
+    @AppStorage("composerType") private var composerType: String = EntryType.event.rawValue
+    @State private var showDate = false
+    @State private var draftDate: Date?
+    /// Zuletzt gemessene Tastaturhöhe (inkl. unterem Sicherheitsbereich). Das Datum-Panel bekommt exakt diese Höhe.
+    @State private var keyboardHeight: CGFloat = 300
+    /// Kurz true beim Wechsel Datum-Panel → Tastatur, damit der Composer nicht zwischendurch nach unten fällt.
+    @State private var holdOpen = false
+    /// „Fertig“/„Entfernen“ im Panel: Tastatur zurückholen.
+    @State private var keyboardTick = 0
+
+    /// Composer sitzt oberhalb von Tastatur bzw. Datum-Panel.
+    private var raised: Bool { keyboardVisible || showDate || holdOpen }
+    private var safeBottom: CGFloat {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.bottom ?? 34
+    }
 
     var body: some View {
         ZStack {
@@ -38,20 +53,55 @@ struct AppRoot: View {
             ComposerBar(type: tab.defaultEntry, onSubmit: { type, text in
                 QuickCapture.save(type: type, text: text, in: context)
             }, onSubmitDetailed: { QuickCapture.save($0, in: context) },
-               isActive: $composerActive)
+               isActive: $composerActive, tint: tab.tint, showDate: $showDate, date: $draftDate, keyboardTick: keyboardTick)
             .padding(.horizontal, 12)
             .background(alignment: .top) { ComposerFade() }
             // Ohne Tastatur: negativer Wert rückt den Composer näher an den Geräterand.
-            // Mit Tastatur: genau 8 pt Abstand zur Tastaturoberkante.
-            .padding(.bottom, keyboardVisible ? 8 : -12)
-            .animation(.smooth(duration: 0.25), value: keyboardVisible)
+            // Mit Tastatur oder Datum-Panel: 8 pt über deren Oberkante. Die Tastatur-Safe-Area wird ignoriert,
+            // der Abstand kommt immer aus der gemerkten Höhe -> beim Umschalten kein Springen.
+            .padding(.bottom, raised ? keyboardHeight - safeBottom + 8 : -12)
+            .animation(.smooth(duration: 0.25), value: raised)
+            .animation(.smooth(duration: 0.25), value: keyboardHeight)
         }
+        .overlay(alignment: .bottom) {
+            // Datum-Panel (über dem Composer-Unterbau): nimmt genau den Platz der Tastatur ein (gleiche Höhe, ganz unten).
+            if showDate {
+                ComposerDatePanel(date: $draftDate, withTime: composerType != EntryType.task.rawValue, tint: tab.tint,
+                                  onRemove: { draftDate = nil; keyboardTick += 1 },
+                                  onDone: { keyboardTick += 1 })
+                    .frame(height: keyboardHeight)
+                    .padding(.bottom, -safeBottom) // Unterkante = Geräterand, Höhe = Tastaturhöhe
+                    .transition(.move(edge: .bottom))
+            }
+        }
+        .ignoresSafeArea(.keyboard) // Abstand zur Tastatur/zum Panel regeln wir selbst (siehe oben)
         .overlay { if !splashDone { SplashView { splashDone = true } } }
         .sheet(isPresented: $showSearch) { SearchScreen() }
         .sheet(isPresented: $showSettings) { SettingsScreen() }
         .task { SampleData.seedIfNeeded(context) }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
+        .animation(.smooth(duration: 0.25), value: showDate)
+        .onChange(of: showDate) { _, new in
+            // Panel → Tastatur: Composer kurz oben halten, bis keyboardWillShow eintrifft.
+            if !new && composerActive {
+                holdOpen = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { holdOpen = false }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in
+            keyboardVisible = true
+            remember(n)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { remember($0) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
+    }
+}
+
+extension AppRoot {
+    /// Merkt sich die Tastaturhöhe (nur wenn die Tastatur sichtbar ist).
+    fileprivate func remember(_ n: Notification) {
+        guard let end = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        let screen = UIScreen.main.bounds.height
+        if end.height > 100, end.minY < screen { keyboardHeight = end.height }
     }
 }
 

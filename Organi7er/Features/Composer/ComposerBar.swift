@@ -30,6 +30,14 @@ struct ComposerBar: View {
     /// Steuert die Abdunklung (Backdrop) in AppRoot. Wird schon beim ersten Antippen true,
     /// noch bevor die Tastatur erscheint. Setzt AppRoot sie auf false, schließt der Composer.
     var isActive: Binding<Bool> = .constant(false)
+    /// Ausgangsfarbe des Verlaufs im Hintergrund (Farbe des aktuellen Reiters).
+    var tint: Color = Color(hex: 0x4B5159)
+    /// Datum-Panel offen (Panel selbst zeichnet AppRoot an der Stelle der Tastatur).
+    var showDate: Binding<Bool> = .constant(false)
+    /// Gewähltes Datum (gehört AppRoot, weil dort auch das Panel liegt).
+    var date: Binding<Date?> = .constant(nil)
+    /// Zähler von AppRoot: jede Erhöhung = „Tastatur zurückholen“ (Fertig/Entfernen im Datum-Panel).
+    var keyboardTick: Int = 0
 
     private enum Field: Hashable { case title, details, link }
 
@@ -37,11 +45,9 @@ struct ComposerBar: View {
     @State private var text = ""
     @State private var details = ""
     @State private var link = ""
-    @State private var date: Date?
     @State private var photos: [UIImage] = []
     @State private var showDetails = false
     @State private var showLink = false
-    @State private var showDate = false
     @State private var dictationBase = ""
     @State private var dictation = Dictation()
     @State private var showCamera = false
@@ -54,12 +60,20 @@ struct ComposerBar: View {
          onSubmit: @escaping (EntryType, String) -> Void,
          onPhoto: @escaping (UIImage) -> Void = { _ in },
          onSubmitDetailed: ((ComposerDraft) -> Void)? = nil,
-         isActive: Binding<Bool> = .constant(false)) {
+         isActive: Binding<Bool> = .constant(false),
+         tint: Color = Color(hex: 0x4B5159),
+         showDate: Binding<Bool> = .constant(false),
+         date: Binding<Date?> = .constant(nil),
+         keyboardTick: Int = 0) {
+        self.keyboardTick = keyboardTick
         self.type = type
         self.onSubmit = onSubmit
         self.onPhoto = onPhoto
         self.onSubmitDetailed = onSubmitDetailed
         self.isActive = isActive
+        self.tint = tint
+        self.showDate = showDate
+        self.date = date
     }
 
     /// Gespeicherter Typ (Standard: Termin).
@@ -75,7 +89,7 @@ struct ComposerBar: View {
     private var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var listening: Bool { dictation.isListening }
     /// Karte statt Pille: Tastatur aktiv, Diktat läuft oder ein Dialog (Datum, Kamera, Galerie) ist offen.
-    private var expanded: Bool { field != nil || listening || showDate || showCamera || showGallery }
+    private var expanded: Bool { field != nil || listening || showDate.wrappedValue || showCamera || showGallery }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 28, style: .continuous) }
 
     var body: some View {
@@ -139,7 +153,7 @@ struct ComposerBar: View {
         }
         .padding(expanded ? 14 : 6)
         .frame(minHeight: expanded ? 0 : 64) // Ruhehöhe: 56 + 8 pt
-        .background { RainbowShimmer(intense: listening).clipShape(shape) }
+        .background { TintGlow(base: tint, active: expanded).clipShape(shape) }
         .glassEffect(.regular, in: shape)
         .animation(.smooth(duration: 0.3), value: expanded)
         .animation(.snappy, value: listening)
@@ -148,7 +162,14 @@ struct ComposerBar: View {
         .animation(.snappy, value: showLink)
         .photosPicker(isPresented: $showGallery, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { _, item in loadPhoto(item) }
-        .onChange(of: field) { _, new in if new != nil { Self.hideSuggestionBar() } }
+        .onChange(of: field) { _, new in
+            if new != nil {
+                showDate.wrappedValue = false // Tastatur kommt zurück -> Datum-Panel weg
+                Self.hideSuggestionBar()
+            }
+        }
+        // showDate bleibt bis zum Fokus true (siehe onChange(of: field)) -> Composer bleibt durchgehend aufgeklappt.
+        .onChange(of: keyboardTick) { _, _ in field = .title }
         .onChange(of: expanded) { _, new in
             if new { activate() } else { setActive(false) }
         }
@@ -183,6 +204,21 @@ struct ComposerBar: View {
     private static func hideSuggestionBar() {
         DispatchQueue.main.async {
             guard let r = UIResponder.currentFirstResponder() else { return }
+            // Die Leiste verschwindet nur, wenn nichts mehr darin angezeigt werden kann:
+            // keine Korrektur, keine Rechtschreibprüfung, keine Inline-Vorhersage, keine Schreibwerkzeuge.
+            if let tv = r as? UITextView {
+                tv.autocorrectionType = .no
+                tv.spellCheckingType = .no
+                tv.inlinePredictionType = .no
+                tv.writingToolsBehavior = .none
+                tv.smartInsertDeleteType = .no
+            } else if let tf = r as? UITextField {
+                tf.autocorrectionType = .no
+                tf.spellCheckingType = .no
+                tf.inlinePredictionType = .no
+                tf.writingToolsBehavior = .none
+                tf.smartInsertDeleteType = .no
+            }
             r.inputAssistantItem.leadingBarButtonGroups = []
             r.inputAssistantItem.trailingBarButtonGroups = []
             r.reloadInputViews()
@@ -191,7 +227,7 @@ struct ComposerBar: View {
 
     private func dismiss() {
         field = nil
-        showDate = false
+        showDate.wrappedValue = false
         dictation.stop()
     }
 
@@ -223,29 +259,10 @@ struct ComposerBar: View {
     }
 
     private var dateIcon: some View {
-        toolIcon("Datum hinzufügen", icon: "calendar", active: date != nil) {
-            if date == nil { date = Date() }
-            showDate = true
-        }
-        .popover(isPresented: $showDate) {
-            VStack(spacing: 12) {
-                DatePicker("Datum",
-                           selection: Binding(get: { date ?? Date() }, set: { date = $0 }),
-                           displayedComponents: entryType == .task ? [.date] : [.date, .hourAndMinute])
-                    .datePickerStyle(.graphical)
-                    .labelsHidden()
-                HStack {
-                    Button("Entfernen", role: .destructive) {
-                        date = nil
-                        showDate = false
-                    }
-                    Spacer()
-                    Button("Fertig") { showDate = false }
-                        .fontWeight(.semibold)
-                }
-            }
-            .padding()
-            .presentationCompactAdaptation(.popover)
+        toolIcon("Datum hinzufügen", icon: "calendar", active: date.wrappedValue != nil) {
+            if date.wrappedValue == nil { date.wrappedValue = Date() }
+            field = nil // Tastatur ausblenden, AppRoot zeigt stattdessen das Datum-Panel
+            showDate.wrappedValue = true
         }
     }
 
@@ -343,7 +360,7 @@ struct ComposerBar: View {
                 type: entryType,
                 title: title,
                 details: details.trimmingCharacters(in: .whitespacesAndNewlines),
-                date: date,
+                date: date.wrappedValue,
                 link: link.trimmingCharacters(in: .whitespacesAndNewlines),
                 photos: photos))
         } else {
@@ -352,7 +369,8 @@ struct ComposerBar: View {
         text = ""
         details = ""
         link = ""
-        date = nil
+        date.wrappedValue = nil
+        showDate.wrappedValue = false
         photos = []
         showDetails = false
         showLink = false
@@ -486,7 +504,66 @@ final class Dictation {
     }
 }
 
-// MARK: - Regenbogen-Schimmer
+// MARK: - Farbverlauf im Composer
+
+/// Hintergrund des Composers, abgeleitet von der Reiterfarbe.
+/// Ruhezustand: mehrere weiche radiale Verläufe aus Varianten der Grundfarbe, langsam wandernd.
+/// Aktiv (Tastatur/Karte): keine Animation; obere Hälfte reines Glas, ab 50 % Verlauf zur Grundfarbe.
+struct TintGlow: View {
+    var base: Color
+    var active: Bool
+
+    /// Stellschrauben
+    private let idleOpacity: Double = 0.55     // Stärke des animierten Verlaufs in Ruhe
+    private let activeOpacity: Double = 0.75   // Stärke der Farbe am unteren Rand, wenn aktiv
+    private let speed: Double = 0.35           // Tempo der Wanderbewegung
+
+    /// Akzentvarianten der Grundfarbe.
+    private var palette: [Color] {
+        [base.mix(with: .white, by: 0.30),
+         base,
+         base.mix(with: Color(hex: 0x8B5CF6), by: 0.25),   // Hauch Violett
+         base.mix(with: Color(hex: 0x22D3EE), by: 0.20)]   // Hauch Cyan
+    }
+
+    var body: some View {
+        ZStack {
+            if active {
+                LinearGradient(stops: [.init(color: base.opacity(0), location: 0),
+                                       .init(color: base.opacity(0), location: 0.5),
+                                       .init(color: base.opacity(activeOpacity), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .transition(.opacity)
+            } else {
+                TimelineView(.animation) { context in
+                    let t = context.date.timeIntervalSinceReferenceDate * speed
+                    GeometryReader { geo in
+                        let w = geo.size.width, h = geo.size.height
+                        ZStack {
+                            ForEach(palette.indices, id: \.self) { i in
+                                let phase = Double(i) * .pi / 2
+                                let x = 0.5 + 0.42 * cos(t + phase)
+                                let y = 0.5 + 0.45 * sin(t * 1.3 + phase)
+                                RadialGradient(colors: [palette[i], palette[i].opacity(0)],
+                                               center: UnitPoint(x: x, y: y),
+                                               startRadius: 0, endRadius: max(w, h) * 0.45)
+                            }
+                        }
+                        .frame(width: w, height: h)
+                    }
+                }
+                .blur(radius: 10)
+                .opacity(idleOpacity)
+                .transition(.opacity)
+            }
+        }
+        .animation(.smooth(duration: 0.3), value: active)
+        .animation(.smooth(duration: 0.4), value: base)
+        .allowsHitTesting(false)
+    }
+}
+
+// MARK: - Regenbogen-Schimmer (Brainstorm)
 
 /// Weicher, langsam wandernder Regenbogen am unteren Rand der Pille bzw. Karte.
 struct RainbowShimmer: View {
@@ -578,4 +655,180 @@ struct CameraPicker: UIViewControllerRepresentable {
         .padding(.bottom, 8)
     }
     .preferredColorScheme(.dark)
+}
+
+
+// MARK: - Datum-Panel (an der Stelle der Tastatur)
+
+/// Eigener Datum-Picker, der exakt den Platz der Tastatur einnimmt (Höhe kommt von AppRoot).
+/// Links Monatsraster, rechts Schnellauswahl, Uhrzeit (nur Termine) sowie „Entfernen“ / „Fertig“.
+struct ComposerDatePanel: View {
+    @Binding var date: Date?
+    var withTime: Bool
+    var tint: Color
+    var onRemove: () -> Void
+    var onDone: () -> Void
+
+    // Stellschrauben
+    private let cell: CGFloat = 31          // Größe einer Tageszelle
+    private let rowSpacing: CGFloat = 2     // Abstand der Wochenzeilen
+    private let corner: CGFloat = 28        // Rundung der oberen Panel-Ecken
+
+    @State private var month: Date = Date()
+    private var cal: Calendar {
+        var c = Calendar.current
+        c.locale = Locale(identifier: "de_DE")
+        c.firstWeekday = 2 // Woche beginnt am Montag
+        return c
+    }
+    private var current: Date { date ?? Date() }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            monthGrid
+            VStack(spacing: 6) {
+                chip("Heute") { pick(cal.startOfDay(for: Date())) }
+                chip("Morgen") { pick(cal.date(byAdding: .day, value: 1, to: Date())!) }
+                chip("Nächste Woche") { pick(nextMonday()) }
+                if withTime { timeWheels }
+                Spacer(minLength: 0)
+                HStack {
+                    Button("Entfernen", action: onRemove).foregroundStyle(Theme.red)
+                    Spacer(minLength: 4)
+                    Button("Fertig", action: onDone).fontWeight(.semibold).foregroundStyle(Theme.blue)
+                }
+                .font(.subheadline)
+                .buttonStyle(.plain)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 28) // Luft über dem Home-Indikator
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background {
+            // Dunkle Basis + Reiterfarbe schwach, darüber Glas
+            ZStack { Theme.bg.opacity(0.92); tint.opacity(0.10) }
+        }
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: corner, topTrailingRadius: corner, style: .continuous))
+        .glassEffect(.regular, in: UnevenRoundedRectangle(topLeadingRadius: corner, topTrailingRadius: corner, style: .continuous))
+        .onAppear { month = current }
+    }
+
+    // MARK: Monatsraster
+
+    private var monthGrid: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Text(month.formatted(.dateTime.month(.wide).year().locale(Locale(identifier: "de_DE"))))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.text)
+                Spacer(minLength: 0)
+                navButton("chevron.left", by: -1)
+                navButton("chevron.right", by: 1)
+            }
+            .frame(height: 28)
+            HStack(spacing: 0) {
+                ForEach(Array(["M", "D", "M", "D", "F", "S", "S"].enumerated()), id: \.offset) { _, d in
+                    Text(d).font(.caption2.weight(.medium)).foregroundStyle(Theme.textSoft)
+                        .frame(width: cell)
+                }
+            }
+            VStack(spacing: rowSpacing) {
+                ForEach(weeks, id: \.self) { week in
+                    HStack(spacing: 0) {
+                        ForEach(week, id: \.self) { day in dayCell(day) }
+                    }
+                }
+            }
+        }
+        .frame(width: cell * 7)
+    }
+
+    private func navButton(_ icon: String, by delta: Int) -> some View {
+        Button {
+            withAnimation(.snappy) { month = cal.date(byAdding: .month, value: delta, to: month) ?? month }
+        } label: {
+            Image(systemName: icon).font(.footnote.weight(.bold)).foregroundStyle(Theme.blue)
+                .frame(width: 28, height: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Wochen des angezeigten Monats (immer 6 Zeilen, damit die Höhe beim Blättern gleich bleibt).
+    private var weeks: [[Date]] {
+        let first = cal.date(from: cal.dateComponents([.year, .month], from: month))!
+        let offset = (cal.component(.weekday, from: first) - cal.firstWeekday + 7) % 7
+        let start = cal.date(byAdding: .day, value: -offset, to: first)!
+        return (0..<6).map { w in (0..<7).map { d in cal.date(byAdding: .day, value: w * 7 + d, to: start)! } }
+    }
+
+    private func dayCell(_ day: Date) -> some View {
+        let inMonth = cal.isDate(day, equalTo: month, toGranularity: .month)
+        let selected = date != nil && cal.isDate(day, inSameDayAs: current)
+        let today = cal.isDateInToday(day)
+        return Button { pick(day) } label: {
+            Text("\(cal.component(.day, from: day))")
+                .font(.callout.weight(selected ? .bold : .regular))
+                .foregroundStyle(selected ? Color.white : (inMonth ? Theme.text : Theme.textSoft.opacity(0.4)))
+                .frame(width: cell, height: cell)
+                .background {
+                    if selected { Circle().fill(Theme.blue) }
+                    else if today { Circle().strokeBorder(Theme.blue.opacity(0.7), lineWidth: 1.5) }
+                }
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Schnellauswahl + Uhrzeit
+
+    private func chip(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(Theme.text)
+                .frame(maxWidth: .infinity).frame(height: 30)
+                .glassEffect(.regular.interactive(), in: .capsule)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Stunden- und Minutenrad nebeneinander (Höhe 84 = drei sichtbare Zeilen).
+    private var timeWheels: some View {
+        HStack(spacing: 0) {
+            wheel(range: 0..<24, component: .hour)
+            Text(":").font(.headline).foregroundStyle(Theme.textMuted)
+            wheel(range: 0..<60, component: .minute)
+        }
+        .frame(height: 84)
+        .clipped()
+    }
+
+    private func wheel(range: Range<Int>, component: Calendar.Component) -> some View {
+        Picker("", selection: Binding(
+            get: { cal.component(component, from: current) },
+            set: { v in
+                var c = cal.dateComponents([.year, .month, .day, .hour, .minute], from: current)
+                if component == .hour { c.hour = v } else { c.minute = v }
+                date = cal.date(from: c)
+            })) {
+            ForEach(Array(range), id: \.self) { Text(String(format: "%02d", $0)).tag($0) }
+        }
+        .pickerStyle(.wheel)
+        .labelsHidden()
+        .frame(width: 52)
+    }
+
+    // MARK: Hilfen
+
+    /// Setzt den Tag, behält die Uhrzeit.
+    private func pick(_ day: Date) {
+        let t = cal.dateComponents([.hour, .minute], from: current)
+        var c = cal.dateComponents([.year, .month, .day], from: day)
+        c.hour = t.hour; c.minute = t.minute
+        date = cal.date(from: c)
+        month = day
+    }
+
+    private func nextMonday() -> Date {
+        cal.nextDate(after: Date(), matching: DateComponents(weekday: 2), matchingPolicy: .nextTime) ?? Date()
+    }
 }
