@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Edge Picker am rechten Rand (Android-Vorbild).
 /// Eingeklappt: schmaler Griff mit Farbton des aktiven Reiters.
-/// Aufgeklappt: hohe Glas-Kerbe mit allen Reitern (aktiver oben).
+/// Aufgeklappt: Glas-Kerbe mit allen Reitern in fester Reihenfolge (Übersicht, Termine, Aufgaben, Notizen).
 /// Liegt als Overlay über der ganzen Szene; außerhalb des Griffs und der Kerbe sind Taps durchlässig.
 struct EdgePicker: View {
     @Binding var selected: AppTab
@@ -13,7 +13,8 @@ struct EdgePicker: View {
     @State private var hapticTrigger = 0
     @State private var keyboardVisible = false
 
-    // Farbwelle beim Reiterwechsel: alte Farbe als Grund, neue breitet sich als Kreis vom Ursprung aus.
+    // Farbwelle beim Reiterwechsel: alte Farbe als Grund, neue breitet sich wie ein Wassertropfen
+    // in konzentrischen Ringen vom Icon des neuen Reiters aus.
     @State private var rippleBase: AppTab
     @State private var rippleTarget: AppTab
     @State private var rippleOrigin: CGPoint = .zero
@@ -28,7 +29,10 @@ struct EdgePicker: View {
         _rippleTarget = State(initialValue: selected.wrappedValue)
     }
 
-    // Maße: eingeklappt schmale Kerbe, aufgeklappt hohe Kerbe mit allen Reitern (aktiver oben).
+    /// Feste Reihenfolge von oben nach unten (unabhängig vom aktiven Reiter).
+    private static let order: [AppTab] = [.overview, .events, .tasks, .notes]
+
+    // Maße: eingeklappt schmale Kerbe, aufgeklappt hohe Kerbe mit allen Reitern.
     // Die Rundung (curve) ist aufgeklappt deutlich länger als die Breite, damit der S-Bogen weich ausläuft.
     private static let closedWidth: CGFloat = 16
     private static let closedHeight: CGFloat = 112
@@ -37,12 +41,26 @@ struct EdgePicker: View {
     private static let openCurve: CGFloat = 100
     private static let slotStep: CGFloat = 54
     private static let iconSize: CGFloat = 46
+    /// Abstand vom oberen/unteren Ende der Kerbe bis zum Rand des ersten/letzten Slots.
+    /// Nachgerechnet (Bézier der EdgeNotchShape, curve 100, Breite 58): oberstes Icon-Zentrum bei y = 49 + 27 = 76,
+    /// Glyphe (≤ 24 pt) beginnt bei y ≈ 64; dort ist die Form schon ≈ 44 pt breit (linke Kante x ≈ 14),
+    /// die Glyphe liegt bei x ≥ 17 → 3–7 pt Luft, nichts wird von der Rundung angeschnitten.
+    /// Leerraum Ende → Glyphe: vorher ≈ 123 pt, jetzt ≈ 66 pt (etwa die Hälfte).
+    private static let edgePad: CGFloat = 49
     private static let bottomInset: CGFloat = 70
     private static let autoCollapseDelay: Duration = .seconds(2)
-    /// Nach einem Reiterwechsel bleibt die Kerbe kurz offen, damit die Farbwelle sichtbar ist.
-    private static let collapseAfterChoose: Duration = .milliseconds(550)
-    private static let rippleDuration: Double = 0.6
+    /// Nach einem Reiterwechsel bleibt die Kerbe offen, bis Tropfen-Welle und Nachschwingen durch sind.
+    private static let collapseAfterChoose: Duration = .milliseconds(900)
+    /// Dauer der Tropfen-Welle (Ringe + Füllung).
+    private static let rippleDuration: Double = 0.8
     private static let spring = Animation.spring(response: 0.5, dampingFraction: 0.82)
+
+    // Aufklapp-Animation der Icons: Einblenden von rechts, aktiver Reiter mit kleinem Vorsprung.
+    private static let iconSlideOffset: CGFloat = 24
+    private static let iconDelayActive: Double = 0.05
+    private static let iconDelayOthers: Double = 0.13
+    private static let iconSpring = Animation.spring(response: 0.3, dampingFraction: 0.86)
+    private static let iconHide = Animation.easeOut(duration: 0.1)
 
     // Lesbarkeit: Abdunklung unter dem Glas und Farbschicht darüber (aufgeklappt / eingeklappt).
     private static let dimOpen: Double = 0.55
@@ -50,15 +68,12 @@ struct EdgePicker: View {
     private static let tintOpen: Double = 0.42
     private static let tintClosed: Double = 0.75
 
-    /// Puls-Stärke beim Reiterwechsel (bei reduzierter Bewegung kein Puls).
-    private var pulseScale: Double { reduceMotion ? 1.0 : 1.05 }
+    /// Stärke des Nachschwingens nach der Welle (bei reduzierter Bewegung keins).
+    private var pulseAmount: Double { reduceMotion ? 0 : 1 }
 
-    /// Aktiver Reiter immer zuerst (oben), dann die übrigen.
-    private var ordered: [AppTab] { [selected] + AppTab.allCases.filter { $0 != selected } }
-
-    /// Gerader Teil nimmt alle Reiter auf, darüber und darunter je eine volle Rundung.
+    /// Gerader Teil + Rundungen: Icon-Stapel plus je ein kleiner Rand oben und unten (Icons reichen in die Rundungszone).
     private var openHeight: CGFloat {
-        Self.slotStep * CGFloat(AppTab.allCases.count) + Self.openCurve * 2 + 12
+        Self.slotStep * CGFloat(Self.order.count) + Self.edgePad * 2
     }
 
     var body: some View {
@@ -87,16 +102,21 @@ struct EdgePicker: View {
                 .frame(width: Self.openWidth, height: openHeight, alignment: .trailing)
                 .frame(width: w, height: h, alignment: .trailing)
                 .clipShape(shape)
-                .opacity(expanded ? 1 : 0)
-                .animation(.easeInOut(duration: 0.2).delay(expanded ? 0.12 : 0), value: expanded)
                 .allowsHitTesting(expanded)
         }
-        // Leichter Puls der ganzen Kerbe beim Reiterwechsel, vom Rand aus.
+        // Nachschwingen der ganzen Kerbe nach der Tropfen-Welle (gedämpft, vom Rand aus).
         .keyframeAnimator(initialValue: 1.0, trigger: rippleID) { content, scale in
             content.scaleEffect(scale, anchor: .trailing)
         } keyframes: { _ in
-            SpringKeyframe(pulseScale, duration: 0.16, spring: .snappy)
-            SpringKeyframe(1.0, duration: 0.45, spring: .bouncy)
+            // Bei reduzierter Bewegung Amplitude 0 (kein Nachschwingen).
+            let a = pulseAmount
+            MoveKeyframe(1.0)
+            LinearKeyframe(1.0, duration: 0.42)      // warten, bis die Fläche fast gefüllt ist
+            CubicKeyframe(1 + 0.04 * a, duration: 0.09)
+            CubicKeyframe(1 - 0.02 * a, duration: 0.09)
+            CubicKeyframe(1 + 0.018 * a, duration: 0.08)
+            CubicKeyframe(1 - 0.006 * a, duration: 0.08)
+            CubicKeyframe(1.0, duration: 0.08)
         }
         .shadow(color: .black.opacity(0.4), radius: 14, x: -3, y: 0)
         .contentShape(Rectangle())
@@ -141,22 +161,36 @@ struct EdgePicker: View {
         .accessibilityValue(selected.title)
     }
 
-    /// Farbschicht in Koordinaten der aufgeklappten Kerbe: alte Farbe als Grund,
-    /// neue Farbe als wachsender Kreis (weicher Rand) plus heller, verblassender Ring – wie ein Tropfen auf Wasser.
+    /// Farbschicht in Koordinaten der aufgeklappten Kerbe: alte Farbe als Grund, neue Farbe als Tropfen
+    /// mit konzentrischen Ringen; danach leichtes Nachpulsieren der Helligkeit.
     private var rippleLayer: some View {
         Color.clear
-            .keyframeAnimator(initialValue: 1.0, trigger: rippleID) { _, progress in
+            .keyframeAnimator(initialValue: RippleState(), trigger: rippleID) { _, state in
                 RippleFill(base: Self.tint(for: rippleBase), target: Self.tint(for: rippleTarget),
-                           origin: rippleOrigin, radius: rippleRadius, progress: progress)
+                           origin: rippleOrigin, radius: rippleRadius,
+                           progress: state.progress, showRings: !reduceMotion)
+                    .brightness(state.glow)
             } keyframes: { _ in
-                MoveKeyframe(0.0)
-                CubicKeyframe(1.0, duration: reduceMotion ? 0.2 : Self.rippleDuration)
+                KeyframeTrack(\.progress) {
+                    MoveKeyframe(0.0)
+                    LinearKeyframe(1.0, duration: reduceMotion ? 0.25 : Self.rippleDuration)
+                }
+                KeyframeTrack(\.glow) {
+                    let a = pulseAmount
+                    MoveKeyframe(0.0)
+                    LinearKeyframe(0.0, duration: 0.42)
+                    CubicKeyframe(0.12 * a, duration: 0.09)
+                    CubicKeyframe(-0.04 * a, duration: 0.09)
+                    CubicKeyframe(0.06 * a, duration: 0.08)
+                    CubicKeyframe(-0.015 * a, duration: 0.08)
+                    CubicKeyframe(0.0, duration: 0.08)
+                }
             }
     }
 
     private var icons: some View {
         VStack(spacing: Self.slotStep - Self.iconSize) {
-            ForEach(ordered) { tab in
+            ForEach(Self.order) { tab in
                 let active = tab == selected
                 Button {
                     choose(tab)
@@ -166,6 +200,10 @@ struct EdgePicker: View {
                         .foregroundStyle(.white.opacity(active ? 1 : 0.45))
                         .frame(width: Self.iconSize, height: Self.iconSize)
                         .contentShape(Rectangle())
+                        // Feste Position; beim Aufklappen von rechts einblenden, aktiver Reiter startet zuerst.
+                        .offset(x: expanded || reduceMotion ? 0 : Self.iconSlideOffset)
+                        .opacity(expanded ? 1 : 0)
+                        .animation(iconAnimation(active: active), value: expanded)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(tab.title)
@@ -173,6 +211,13 @@ struct EdgePicker: View {
             }
         }
         .frame(width: Self.openWidth)
+    }
+
+    /// Aufklappen: gestaffelte Feder (aktiver Reiter vorn, Rest gemeinsam danach); Zuklappen: schnell aus.
+    private func iconAnimation(active: Bool) -> Animation {
+        guard expanded else { return Self.iconHide }
+        if reduceMotion { return .easeInOut(duration: 0.2) }
+        return Self.iconSpring.delay(active ? Self.iconDelayActive : Self.iconDelayOthers)
     }
 
     // MARK: - Aktionen
@@ -192,11 +237,11 @@ struct EdgePicker: View {
             collapse()
             return
         }
-        // Welle startet an der Stelle des angetippten Icons (Position vor dem Umsortieren).
-        let index = ordered.firstIndex(of: tab) ?? 0
+        // Tropfen fällt auf das Icon des neu gewählten Reiters (feste Position).
+        let index = Self.order.firstIndex(of: tab) ?? 0
         startRipple(from: selected, to: tab, at: slotOrigin(index))
         selected = tab
-        // Kurz offen lassen, damit die Farbwelle zu sehen ist, dann zuklappen.
+        // Offen lassen, bis Welle und Nachschwingen zu sehen waren, dann zuklappen.
         Task { @MainActor in
             try? await Task.sleep(for: Self.collapseAfterChoose)
             collapse()
@@ -225,7 +270,7 @@ struct EdgePicker: View {
 
     /// Mittelpunkt des Icons in Slot `index` (Koordinaten der aufgeklappten Kerbe).
     private func slotOrigin(_ index: Int) -> CGPoint {
-        let count = CGFloat(AppTab.allCases.count)
+        let count = CGFloat(Self.order.count)
         let y = openHeight / 2 + (CGFloat(index) - (count - 1) / 2) * Self.slotStep
         return CGPoint(x: Self.openWidth / 2, y: y)
     }
@@ -257,17 +302,40 @@ struct EdgePicker: View {
     }
 }
 
+/// Animationswerte der Farbwelle: Fortschritt (0…1) und Helligkeits-Nachpuls.
+private struct RippleState {
+    var progress: Double = 1
+    var glow: Double = 0
+}
 
-/// Eine Stufe der Farbwelle: Grundfarbe, neue Farbe als Kreis mit weichem Rand, verblassender heller Ring.
+/// Eine Stufe der Tropfen-Welle: Grundfarbe, neue Farbe als sich füllender Kreis,
+/// davor 3 konzentrische, versetzt startende und ausblendende Ringe in der (aufgehellten) neuen Farbe.
 private struct RippleFill: View {
     let base: Color
     let target: Color
     let origin: CGPoint
     let radius: CGFloat
     let progress: Double
+    let showRings: Bool
+
+    // Zeitplan in Anteilen des Gesamtfortschritts.
+    private static let ringStarts: [Double] = [0.0, 0.12, 0.24]
+    private static let ringLength: Double = 0.55
+    private static let fillStart: Double = 0.08
+    private static let fillLength: Double = 0.72
+
+    /// Lokaler Fortschritt eines Abschnitts, geklemmt auf 0…1.
+    private func local(_ start: Double, _ length: Double) -> Double {
+        min(max((progress - start) / length, 0), 1)
+    }
+
+    /// Abbremsend wie eine Wasserwelle.
+    private func easeOut(_ x: Double) -> Double { 1 - pow(1 - x, 3) }
 
     var body: some View {
-        let r = max(radius * progress, 0.01)
+        let fill = showRings ? easeOut(local(Self.fillStart, Self.fillLength)) : progress
+        let r = max(radius * fill, 0.01)
+        let ringColor = target.mix(with: .white, by: 0.45)
         ZStack {
             base
             target.mask {
@@ -276,11 +344,18 @@ private struct RippleFill: View {
                     .position(origin)
                     .blur(radius: 6)
             }
-            Circle()
-                .stroke(Color.white.opacity(0.55 * (1 - progress)), lineWidth: 3)
-                .frame(width: r * 2, height: r * 2)
-                .position(origin)
-                .blur(radius: 1.5)
+            if showRings {
+                ForEach(Self.ringStarts.indices, id: \.self) { i in
+                    let lp = local(Self.ringStarts[i], Self.ringLength)
+                    let rr = max(radius * 1.05 * easeOut(lp), 0.01)
+                    Circle()
+                        .stroke(ringColor.opacity(lp > 0 ? 0.9 * pow(1 - lp, 1.3) : 0),
+                                lineWidth: 1 + 3 * (1 - lp))
+                        .frame(width: rr * 2, height: rr * 2)
+                        .position(origin)
+                        .blur(radius: 1)
+                }
+            }
         }
     }
 }

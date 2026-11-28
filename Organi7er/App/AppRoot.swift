@@ -41,15 +41,17 @@ struct AppRoot: View {
 }
 
 /// Weicher Unterbau hinter dem Composer: Blur + Hintergrundfarbe.
-/// Ab Oberkante des Composers 0 % Deckkraft, bei 50 % der Composer-Höhe voll, darunter bis zum Geräterand voll.
+/// Ab Oberkante des Composers 0 % Deckkraft, bei 50 % der Composer-Höhe 50 %, am unteren Rand 90 %, darunter bis zum Geräterand 90 %.
 struct ComposerFade: View {
     /// Wie stark der Bereich unter dem Composer den Inhalt abdeckt (0…1). Zum Anpassen hier ändern.
     private let maxOpacity: Double = 1.0
+    /// Deckkraft am unteren Rand des Composers und darunter (Mitte des Composers = 50 %).
+    private let bottomOpacity: Double = 0.9
 
     private var fadeMask: LinearGradient {
         LinearGradient(stops: [.init(color: .clear, location: 0),
-                               .init(color: .black, location: 0.5),
-                               .init(color: .black, location: 1)],
+                               .init(color: .black.opacity(0.5), location: 0.5),
+                               .init(color: .black.opacity(bottomOpacity), location: 1)],
                        startPoint: .top, endPoint: .bottom)
     }
 
@@ -66,7 +68,7 @@ struct ComposerFade: View {
             ZStack(alignment: .top) {
                 layer.mask(fadeMask).frame(height: h)
                 // Verlängerung bis unter den unteren Geräterand (volle Deckkraft).
-                layer.frame(height: 200).offset(y: h)
+                layer.opacity(bottomOpacity).frame(height: 200).offset(y: h)
             }
         }
         .allowsHitTesting(false)
