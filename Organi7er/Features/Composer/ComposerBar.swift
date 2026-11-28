@@ -35,8 +35,6 @@ struct ComposerBar: View {
     /// Steuert die Abdunklung (Backdrop) in AppRoot. Wird schon beim ersten Antippen true,
     /// noch bevor die Tastatur erscheint. Setzt AppRoot sie auf false, schließt der Composer.
     var isActive: Binding<Bool> = .constant(false)
-    /// Ausgangsfarbe des Verlaufs im Hintergrund (Farbe des aktuellen Reiters).
-    var tint: Color = AppTab.overview.tint
     /// Datum-Panel offen (Panel selbst zeichnet AppRoot an der Stelle der Tastatur).
     var showDate: Binding<Bool> = .constant(false)
     /// Gewähltes Datum (gehört AppRoot, weil dort auch das Panel liegt).
@@ -73,7 +71,6 @@ struct ComposerBar: View {
          onPhoto: @escaping (UIImage) -> Void = { _ in },
          onSubmitDetailed: ((ComposerDraft) -> Void)? = nil,
          isActive: Binding<Bool> = .constant(false),
-         tint: Color = AppTab.overview.tint,
          showDate: Binding<Bool> = .constant(false),
          date: Binding<Date?> = .constant(nil),
          hasTime: Binding<Bool> = .constant(false),
@@ -85,7 +82,6 @@ struct ComposerBar: View {
         self.onPhoto = onPhoto
         self.onSubmitDetailed = onSubmitDetailed
         self.isActive = isActive
-        self.tint = tint
         self.showDate = showDate
         self.date = date
     }
@@ -178,7 +174,6 @@ struct ComposerBar: View {
         }
         .padding(expanded ? 14 : 6)
         .frame(minHeight: expanded ? 0 : 64) // Ruhehöhe: 56 + 8 pt
-        .background { TintGlow(base: tint, active: expanded).clipShape(shape) }
         .glassEffect(.regular, in: shape)
         .animation(.smooth(duration: 0.3), value: expanded)
         .animation(.snappy, value: listening)
@@ -588,66 +583,6 @@ final class Dictation {
         } catch {
             stop()
         }
-    }
-}
-
-// MARK: - Farbverlauf im Composer
-
-/// Hintergrund des Composers, abgeleitet von der Reiterfarbe.
-/// Ruhezustand: mehrere weiche radiale Verläufe aus Varianten der Grundfarbe, langsam wandernd.
-/// Aktiv (Tastatur/Karte): keine Animation; obere Hälfte reines Glas, ab 50 % Verlauf zur Grundfarbe.
-struct TintGlow: View {
-    var base: Color
-    var active: Bool
-    @Environment(\.colorScheme) private var scheme
-
-    /// Stellschrauben (hell schwächer, damit Theme.text auf dem Glas ≥ 4,5 : 1 bleibt)
-    private var idleOpacity: Double { scheme == .dark ? 0.55 : 0.30 }   // Stärke des animierten Verlaufs in Ruhe
-    private var activeOpacity: Double { scheme == .dark ? 0.75 : 0.40 } // Stärke der Farbe am unteren Rand, wenn aktiv
-    private let speed: Double = 0.35           // Tempo der Wanderbewegung
-
-    /// Akzentvarianten der Grundfarbe.
-    private var palette: [Color] {
-        [base.mix(with: Theme.decoLight, by: 0.30),
-         base,
-         base.mix(with: Theme.decoViolet, by: 0.25),   // Hauch Violett
-         base.mix(with: Theme.decoCyan, by: 0.20)]     // Hauch Cyan
-    }
-
-    var body: some View {
-        ZStack {
-            if active {
-                LinearGradient(stops: [.init(color: base.opacity(0), location: 0),
-                                       .init(color: base.opacity(0), location: 0.5),
-                                       .init(color: base.opacity(activeOpacity), location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-                    .transition(.opacity)
-            } else {
-                TimelineView(.animation) { context in
-                    let t = context.date.timeIntervalSinceReferenceDate * speed
-                    GeometryReader { geo in
-                        let w = geo.size.width, h = geo.size.height
-                        ZStack {
-                            ForEach(palette.indices, id: \.self) { i in
-                                let phase = Double(i) * .pi / 2
-                                let x = 0.5 + 0.42 * cos(t + phase)
-                                let y = 0.5 + 0.45 * sin(t * 1.3 + phase)
-                                RadialGradient(colors: [palette[i], palette[i].opacity(0)],
-                                               center: UnitPoint(x: x, y: y),
-                                               startRadius: 0, endRadius: max(w, h) * 0.45)
-                            }
-                        }
-                        .frame(width: w, height: h)
-                    }
-                }
-                .blur(radius: 10)
-                .opacity(idleOpacity)
-                .transition(.opacity)
-            }
-        }
-        .animation(.smooth(duration: 0.3), value: active)
-        .animation(.smooth(duration: 0.4), value: base)
-        .allowsHitTesting(false)
     }
 }
 

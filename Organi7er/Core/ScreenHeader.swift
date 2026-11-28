@@ -24,6 +24,7 @@ struct ScreenHeader<Eyebrow: View>: View {
                             .padding(.leading, 14).padding(.trailing, 24).frame(height: 42)
                         }
                         .glassEffect(.regular.interactive(), in: .capsule)
+                        HeaderProfileAvatar()
                     }
                 }
             }
@@ -34,6 +35,35 @@ struct ScreenHeader<Eyebrow: View>: View {
                 .padding(.top, 14)
         }
         .padding(.horizontal, Theme.margin).padding(.top, 8)
+    }
+}
+
+/// Profilbild als Kreis 42×42 rechts neben der Such-Pille. Ohne Bild: Initiale des Namens, sonst Personen-Symbol.
+private struct HeaderProfileAvatar: View {
+    @AppStorage("profileImage") private var profileImage = Data()
+    @AppStorage("profileName") private var profileName = ""
+
+    var body: some View {
+        Group {
+            if !profileImage.isEmpty, let ui = UIImage(data: profileImage) {
+                Image(uiImage: ui).resizable().scaledToFill()
+            } else {
+                ZStack {
+                    Theme.fillMuted
+                    if let initial = profileName.trimmingCharacters(in: .whitespacesAndNewlines).first {
+                        Text(String(initial).uppercased()).font(.system(size: 17, weight: .semibold))
+                    } else {
+                        Image(systemName: "person.fill").font(.system(size: 17, weight: .medium))
+                    }
+                }
+                .foregroundStyle(Theme.onFillMuted)
+            }
+        }
+        .frame(width: 42, height: 42)
+        .clipShape(Circle())
+        .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Profil")
     }
 }
 

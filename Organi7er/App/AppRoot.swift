@@ -63,9 +63,9 @@ struct AppRoot: View {
             ComposerBar(type: tab.defaultEntry, onSubmit: { type, text in
                 QuickCapture.save(type: type, text: text, in: context)
             }, onSubmitDetailed: { QuickCapture.save($0, in: context) },
-               isActive: $composerActive, tint: tab.tint, showDate: $showDate, date: $draftDate, hasTime: $draftHasTime, keyboardTick: keyboardTick)
+               isActive: $composerActive, showDate: $showDate, date: $draftDate, hasTime: $draftHasTime, keyboardTick: keyboardTick)
             .padding(.horizontal, 12)
-            .background(alignment: .top) { ComposerFade() }
+            .background(alignment: .top) { ComposerFade(tab: tab) }
             // Ohne Tastatur: negativer Wert rückt den Composer näher an den Geräterand.
             // Mit Tastatur oder Datum-Panel: 8 pt über deren Oberkante. Die Tastatur-Safe-Area wird ignoriert,
             // der Abstand kommt immer aus der gemerkten Höhe -> beim Umschalten kein Springen.
@@ -141,37 +141,62 @@ extension AppRoot {
     }
 }
 
-/// Weicher Unterbau hinter dem Composer: Blur + Hintergrundfarbe.
-/// Ab Oberkante des Composers 0 % Deckkraft, bei 50 % der Composer-Höhe 50 %, am unteren Rand 90 %, darunter bis zum Geräterand 90 %.
+/// Weicher Unterbau hinter dem Composer: Blur + Hintergrundfarbe, darüber die Reiterfarbe.
+/// Gemessen an der Composer-Höhe h:
+/// - 0 … 0,5 h: nur Blur-Unterbau, Deckkraft 0 % → `midOpacity`, keine Farbe.
+/// - 0,5 … 1 h: Blur weiter bis `bottomOpacity`; zusätzlich Farbverlauf von 0 % auf die volle Reiterfarbe.
+/// - darunter bis unter den Geräterand (Navigation): Blur `bottomOpacity` + volle Reiterfarbe (deckend).
 struct ComposerFade: View {
-    /// Wie stark der Bereich unter dem Composer den Inhalt abdeckt (0…1). Zum Anpassen hier ändern.
-    private let maxOpacity: Double = 1.0
-    /// Deckkraft am unteren Rand des Composers und darunter (Mitte des Composers = 50 %).
-    private let bottomOpacity: Double = 0.9
+    /// Reiter, dessen Farbe (`tab.pair.fill`) den Unterbau färbt.
+    var tab: AppTab
+
+    /// Stellschrauben
+    /// Deckkraft des Blur-Unterbaus in der Mitte des Composers.
+    private let midOpacity: Double = 0.5
+    /// Deckkraft des Blur-Unterbaus an der Unterkante des Composers und darunter.
+    private let bottomOpacity: Double = 0.95
+    /// Stärke der Reiterfarbe an der Unterkante und darunter (1 = volle Farbe, deckend).
+    private let colorStrength: Double = 1.0
+    /// Dauer der Farbüberblendung beim Reiterwechsel (Sekunden).
+    private let colorFadeDuration: Double = 0.3
+    /// Höhe der Verlängerung unter dem Composer bis unter den Geräterand.
+    private let extensionHeight: CGFloat = 200
 
     private var fadeMask: LinearGradient {
         LinearGradient(stops: [.init(color: .clear, location: 0),
-                               .init(color: .black.opacity(0.5), location: 0.5), // color-check: ok (Maske, nur Alpha)
+                               .init(color: .black.opacity(midOpacity), location: 0.5), // color-check: ok (Maske, nur Alpha)
                                .init(color: .black.opacity(bottomOpacity), location: 1)], // color-check: ok (Maske)
                        startPoint: .top, endPoint: .bottom)
     }
 
-    private var layer: some View {
+    private var blurLayer: some View {
         ZStack {
             Rectangle().fill(.ultraThinMaterial)
-            Theme.bg.opacity(maxOpacity * 0.85)
+            Theme.bg.opacity(0.85)
         }
     }
 
     var body: some View {
+        let fill = tab.pair.fill
         GeometryReader { geo in
             let h = geo.size.height
             ZStack(alignment: .top) {
-                layer.mask(fadeMask).frame(height: h)
-                // Verlängerung bis unter den unteren Geräterand (volle Deckkraft).
-                layer.opacity(bottomOpacity).frame(height: 200).offset(y: h)
+                blurLayer.mask(fadeMask).frame(height: h)
+                // Reiterfarbe: ab Mitte von 0 % bis volle Farbe an der Unterkante.
+                LinearGradient(stops: [.init(color: fill.opacity(0), location: 0.5),
+                                       .init(color: fill.opacity(colorStrength), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: h)
+                // Verlängerung bis unter den unteren Geräterand: Blur + volle Reiterfarbe.
+                ZStack {
+                    blurLayer.opacity(bottomOpacity)
+                    fill.opacity(colorStrength)
+                }
+                .frame(height: extensionHeight)
+                .offset(y: h)
             }
         }
+        .animation(.easeInOut(duration: colorFadeDuration), value: tab)
         .allowsHitTesting(false)
     }
 }
