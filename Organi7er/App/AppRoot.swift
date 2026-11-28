@@ -14,6 +14,7 @@ struct AppRoot: View {
     @AppStorage("composerType") private var composerType: String = EntryType.event.rawValue
     @State private var showDate = false
     @State private var draftDate: Date?
+    @State private var draftHasTime = false
     /// Zuletzt gemessene Tastaturhöhe (inkl. unterem Sicherheitsbereich). Das Datum-Panel bekommt exakt diese Höhe.
     @State private var keyboardHeight: CGFloat = 300
     /// Kurz true beim Wechsel Datum-Panel → Tastatur, damit der Composer nicht zwischendurch nach unten fällt.
@@ -21,6 +22,10 @@ struct AppRoot: View {
     /// „Fertig“/„Entfernen“ im Panel: Tastatur zurückholen.
     @State private var keyboardTick = 0
 
+    /// Mindesthöhe des Datum-Panels (grafischer Kalender braucht mehr als die Tastatur).
+    private let datePanelHeight: CGFloat = 424
+    /// Höhe, auf der der Composer sitzt: Panel (mind. Tastaturhöhe) oder Tastatur.
+    private var lift: CGFloat { showDate ? max(keyboardHeight, datePanelHeight) : keyboardHeight }
     /// Composer sitzt oberhalb von Tastatur bzw. Datum-Panel.
     private var raised: Bool { keyboardVisible || showDate || holdOpen }
     private var safeBottom: CGFloat {
@@ -53,23 +58,23 @@ struct AppRoot: View {
             ComposerBar(type: tab.defaultEntry, onSubmit: { type, text in
                 QuickCapture.save(type: type, text: text, in: context)
             }, onSubmitDetailed: { QuickCapture.save($0, in: context) },
-               isActive: $composerActive, tint: tab.tint, showDate: $showDate, date: $draftDate, keyboardTick: keyboardTick)
+               isActive: $composerActive, tint: tab.tint, showDate: $showDate, date: $draftDate, hasTime: $draftHasTime, keyboardTick: keyboardTick)
             .padding(.horizontal, 12)
             .background(alignment: .top) { ComposerFade() }
             // Ohne Tastatur: negativer Wert rückt den Composer näher an den Geräterand.
             // Mit Tastatur oder Datum-Panel: 8 pt über deren Oberkante. Die Tastatur-Safe-Area wird ignoriert,
             // der Abstand kommt immer aus der gemerkten Höhe -> beim Umschalten kein Springen.
-            .padding(.bottom, raised ? keyboardHeight - safeBottom + 8 : -12)
+            .padding(.bottom, raised ? lift - safeBottom + 8 : -12)
             .animation(.smooth(duration: 0.25), value: raised)
-            .animation(.smooth(duration: 0.25), value: keyboardHeight)
+            .animation(.smooth(duration: 0.3), value: lift)
         }
         .overlay(alignment: .bottom) {
             // Datum-Panel (über dem Composer-Unterbau): nimmt genau den Platz der Tastatur ein (gleiche Höhe, ganz unten).
             if showDate {
-                ComposerDatePanel(date: $draftDate, withTime: composerType != EntryType.task.rawValue, tint: tab.tint,
-                                  onRemove: { draftDate = nil; keyboardTick += 1 },
+                ComposerDatePanel(date: $draftDate, hasTime: $draftHasTime, withTime: composerType != EntryType.task.rawValue, tint: tab.tint,
+                                  onRemove: { draftDate = nil; draftHasTime = false; keyboardTick += 1 },
                                   onDone: { keyboardTick += 1 })
-                    .frame(height: keyboardHeight)
+                    .frame(height: max(keyboardHeight, datePanelHeight))
                     .padding(.bottom, -safeBottom) // Unterkante = Geräterand, Höhe = Tastaturhöhe
                     .transition(.move(edge: .bottom))
             }
@@ -149,6 +154,7 @@ enum QuickCapture {
         case .event:
             let e = Event(title: t, start: d.date, status: d.date == nil ? .draft : .active)
             e.note = d.details; e.link = d.link; e.imageData = photo
+            e.allDay = d.date != nil && !d.hasTime
             context.insert(e)
         case .task:
             let task = TaskItem(title: t, dueAt: d.date, status: d.date == nil ? .draft : .active)

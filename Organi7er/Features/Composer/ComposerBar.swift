@@ -10,6 +10,8 @@ struct ComposerDraft {
     var title: String
     var details: String
     var date: Date?
+    /// false = ganztägig (nur Datum)
+    var hasTime: Bool = false
     var link: String
     var photos: [UIImage]
 }
@@ -36,6 +38,8 @@ struct ComposerBar: View {
     var showDate: Binding<Bool> = .constant(false)
     /// Gewähltes Datum (gehört AppRoot, weil dort auch das Panel liegt).
     var date: Binding<Date?> = .constant(nil)
+    /// Uhrzeit bewusst hinzugefügt? (false = ganztägig, nur Datum)
+    var hasTime: Binding<Bool> = .constant(false)
     /// Zähler von AppRoot: jede Erhöhung = „Tastatur zurückholen“ (Fertig/Entfernen im Datum-Panel).
     var keyboardTick: Int = 0
 
@@ -64,7 +68,9 @@ struct ComposerBar: View {
          tint: Color = Color(hex: 0x4B5159),
          showDate: Binding<Bool> = .constant(false),
          date: Binding<Date?> = .constant(nil),
+         hasTime: Binding<Bool> = .constant(false),
          keyboardTick: Int = 0) {
+        self.hasTime = hasTime
         self.keyboardTick = keyboardTick
         self.type = type
         self.onSubmit = onSubmit
@@ -259,7 +265,7 @@ struct ComposerBar: View {
     }
 
     private var dateIcon: some View {
-        toolIcon("Datum hinzufügen", icon: "calendar", active: date.wrappedValue != nil) {
+        toolIcon("Datum hinzufügen", icon: hasTime.wrappedValue && entryType == .event ? "calendar.badge.clock" : "calendar", active: date.wrappedValue != nil) {
             if date.wrappedValue == nil { date.wrappedValue = Date() }
             field = nil // Tastatur ausblenden, AppRoot zeigt stattdessen das Datum-Panel
             showDate.wrappedValue = true
@@ -324,6 +330,15 @@ struct ComposerBar: View {
         .fixedSize()
     }
 
+    /// Farbe des Senden-Buttons = Reiterfarbe der gewählten Kategorie.
+    private var sendTint: Color {
+        switch entryType {
+        case .event: AppTab.events.tint
+        case .task: AppTab.tasks.tint
+        case .note: AppTab.notes.tint
+        }
+    }
+
     private var trailingButton: some View {
         Button {
             if hasText { submit() } else if listening { toggleDictation() } else { showBrainstorm = true }
@@ -332,10 +347,11 @@ struct ComposerBar: View {
                 .font(.title3.weight(.semibold))
                 .symbolEffect(.variableColor.iterative, options: .repeating, isActive: listening && !hasText)
                 .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(hasText ? Theme.onYellow : Theme.text)
+                .foregroundStyle(hasText ? Color.white : Theme.text)
                 .frame(width: 44, height: 44)
-                .glassEffect(hasText ? .regular.tint(Theme.yellow).interactive() : .regular.interactive(),
+                .glassEffect(hasText ? .regular.tint(sendTint).interactive() : .regular.interactive(),
                              in: .circle)
+                .animation(.smooth(duration: 0.3), value: entryType) // Farbe wechselt weich mit der Kategorie
         }
         .buttonStyle(.plain)
         .accessibilityLabel(hasText ? "Senden" : (listening ? "Diktat stoppen" : "Brainstorm starten"))
@@ -361,6 +377,7 @@ struct ComposerBar: View {
                 title: title,
                 details: details.trimmingCharacters(in: .whitespacesAndNewlines),
                 date: date.wrappedValue,
+                hasTime: hasTime.wrappedValue,
                 link: link.trimmingCharacters(in: .whitespacesAndNewlines),
                 photos: photos))
         } else {
@@ -370,6 +387,7 @@ struct ComposerBar: View {
         details = ""
         link = ""
         date.wrappedValue = nil
+        hasTime.wrappedValue = false
         showDate.wrappedValue = false
         photos = []
         showDetails = false
@@ -660,21 +678,33 @@ struct CameraPicker: UIViewControllerRepresentable {
 
 // MARK: - Datum-Panel (an der Stelle der Tastatur)
 
-/// Eigener Datum-Picker, der exakt den Platz der Tastatur einnimmt (Höhe kommt von AppRoot).
-/// Links Monatsraster, rechts Schnellauswahl, Uhrzeit (nur Termine) sowie „Entfernen“ / „Fertig“.
+/// Eigener Datum-Picker unterhalb des Composers (Höhe bestimmt AppRoot, mindestens Tastaturhöhe).
+/// Kopfzeile wie ein natives Sheet: [Entfernen] Titel [✓]. Darunter links der grafische Kalender,
+/// rechts eine schmale Spalte: Uhr-Button (nur Termine) und gedrehte Schnellauswahl-Pillen.
 struct ComposerDatePanel: View {
     @Binding var date: Date?
+    @Binding var hasTime: Bool
     var withTime: Bool
     var tint: Color
     var onRemove: () -> Void
     var onDone: () -> Void
 
     // Stellschrauben
-    private let cell: CGFloat = 31          // Größe einer Tageszelle
-    private let rowSpacing: CGFloat = 2     // Abstand der Wochenzeilen
-    private let corner: CGFloat = 28        // Rundung der oberen Panel-Ecken
+    private let corner: CGFloat = 34        // Rundung der oberen Panel-Ecken (wie Tastatur)
+    private let inset: CGFloat = 12         // Innenabstand links/rechts/oben der Kopfzeile (Buttons sitzen ~konzentrisch: 34 - 22 = 12)
+    private let buttonSize: CGFloat = 44    // Sheet-Toolbar-Buttons: 44 pt hoch, Kreis 44×44
+    private let cardRadius: CGFloat = 22    // Rundung der Inhalts-Container
+    private let columnWidth: CGFloat = 60   // Breite des rechten Containers
+    /// Tastatur-Dunkelgrau (iOS Dark Mode) und Container-Aufhellung darüber
+    private let keyboardGray = Color(hex: 0x1E1E20)
+    /// Karten-Hintergrund: echter Blur (.thinMaterial) + leichte Aufhellung, damit sie sich vom Panel abheben
+    private let cardLift = Color.white.opacity(0.04)
+    private func cardBackground<S: Shape>(_ shape: S) -> some View {
+        shape.fill(.thinMaterial).overlay(shape.fill(cardLift))
+    }
 
-    @State private var month: Date = Date()
+    @State private var showTime = false
+
     private var cal: Calendar {
         var c = Calendar.current
         c.locale = Locale(identifier: "de_DE")
@@ -682,153 +712,177 @@ struct ComposerDatePanel: View {
         return c
     }
     private var current: Date { date ?? Date() }
+    private var shape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(topLeadingRadius: corner, topTrailingRadius: corner, style: .continuous)
+    }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            monthGrid
-            VStack(spacing: 6) {
-                chip("Heute") { pick(cal.startOfDay(for: Date())) }
-                chip("Morgen") { pick(cal.date(byAdding: .day, value: 1, to: Date())!) }
-                chip("Nächste Woche") { pick(nextMonday()) }
-                if withTime { timeWheels }
-                Spacer(minLength: 0)
-                HStack {
-                    Button("Entfernen", action: onRemove).foregroundStyle(Theme.red)
-                    Spacer(minLength: 4)
-                    Button("Fertig", action: onDone).fontWeight(.semibold).foregroundStyle(Theme.blue)
+        VStack(spacing: 0) {
+            header
+            ZStack(alignment: .top) {
+                if showTime && withTime {
+                    timeView.transition(.opacity.combined(with: .scale(scale: 0.96)))
+                } else {
+                    calendarView.transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
-                .font(.subheadline)
-                .buttonStyle(.plain)
             }
-            .frame(maxWidth: .infinity)
+            .animation(.smooth(duration: 0.3), value: showTime)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 28) // Luft über dem Home-Indikator
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background {
-            // Dunkle Basis + Reiterfarbe schwach, darüber Glas
-            ZStack { Theme.bg.opacity(0.92); tint.opacity(0.10) }
-        }
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: corner, topTrailingRadius: corner, style: .continuous))
-        .glassEffect(.regular, in: UnevenRoundedRectangle(topLeadingRadius: corner, topTrailingRadius: corner, style: .continuous))
-        .onAppear { month = current }
+        // Das Sheet selbst ist Liquid Glass (leicht ins Tastatur-Grau getönt, 0 = klar, 1 = deckend)
+        .glassEffect(.regular.tint(keyboardGray.opacity(0.55)), in: shape)
     }
 
-    // MARK: Monatsraster
+    // MARK: Kopfzeile
 
-    private var monthGrid: some View {
-        VStack(spacing: 4) {
+    private var header: some View {
+        ZStack {
+            Text(showTime && withTime ? "Uhrzeit" : "Datum")
+                .font(.headline).foregroundStyle(Theme.text)
+                .contentTransition(.opacity)
             HStack {
-                Text(month.formatted(.dateTime.month(.wide).year().locale(Locale(identifier: "de_DE"))))
+                Button(action: onRemove) {
+                    Text("Entfernen")
+                        .font(.body)
+                        .foregroundStyle(Theme.red)
+                        .padding(.horizontal, 18)
+                        .frame(height: buttonSize)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                }
+                Spacer()
+                Button(action: onDone) {
+                    Image(systemName: "checkmark")
+                        .font(.body.weight(.bold))
+                        .foregroundStyle(Color.white)
+                        .frame(width: buttonSize, height: buttonSize)
+                        .glassEffect(.regular.tint(Theme.blue).interactive(), in: .circle)
+                }
+                .accessibilityLabel("Fertig")
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, inset)
+        .padding(.top, inset)
+        .padding(.bottom, 8)
+        .animation(.smooth(duration: 0.3), value: showTime)
+    }
+
+    // MARK: Kalender + rechter Container
+
+    private var calendarView: some View {
+        HStack(alignment: .top, spacing: 10) {
+            DatePicker("Datum", selection: Binding(get: { current }, set: { setDay($0) }),
+                       displayedComponents: [.date])
+                .datePickerStyle(.graphical)
+                .labelsHidden()
+                .environment(\.locale, Locale(identifier: "de_DE"))
+                .environment(\.calendar, cal)
+                .tint(Theme.blue)
+                .colorScheme(.dark)
+                .padding(8)
+                .frame(maxWidth: .infinity)
+                .background(cardBackground(RoundedRectangle(cornerRadius: cardRadius, style: .continuous)))
+            sideCard
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.leading, inset)
+        .padding(.top, 2)
+        .padding(.bottom, 12) // Luft unter den Containern (Home-Indikator-Bereich liegt darunter)
+    }
+
+    /// Rechter Container: bündig bis an den Geräterand, nur links gerundet. Uhr + Pillen ohne eigenes Glas, getrennt durch Linien.
+    private var sideCard: some View {
+        VStack(spacing: 0) {
+            if withTime {
+                Button { showTime = true } label: {
+                    Image(systemName: hasTime ? "clock.badge.checkmark" : "clock")
+                        .font(.title3)
+                        .foregroundStyle(hasTime ? Theme.blue : Theme.text)
+                        .frame(width: columnWidth, height: 64)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Uhrzeit einstellen")
+                divider
+            }
+            ForEach(Array(quickOptions.enumerated()), id: \.element.title) { i, opt in
+                if i > 0 { divider }
+                Button { pick(opt.day) } label: {
+                    Text(opt.title)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.text)
+                        .fixedSize()
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: columnWidth)
+                        .frame(maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .transition(.opacity)
+            }
+        }
+        .frame(width: columnWidth)
+        .frame(maxHeight: .infinity)
+        .background(cardBackground(UnevenRoundedRectangle(topLeadingRadius: cardRadius, bottomLeadingRadius: cardRadius,
+                                                           bottomTrailingRadius: 0, topTrailingRadius: 0, style: .continuous)))
+        .animation(.smooth(duration: 0.3), value: quickOptions.map(\.title))
+    }
+
+    private var divider: some View {
+        Rectangle().fill(Color.white.opacity(0.12)).frame(width: columnWidth - 20, height: 1)
+    }
+
+    // MARK: Uhrzeit
+
+    private var timeView: some View {
+        VStack(spacing: 12) {
+            DatePicker("Uhrzeit", selection: Binding(get: { current }, set: { date = $0; hasTime = true }),
+                       displayedComponents: [.hourAndMinute])
+                .datePickerStyle(.wheel)
+                .labelsHidden()
+                .environment(\.locale, Locale(identifier: "de_DE"))
+                .colorScheme(.dark)
+                .frame(maxWidth: 260)
+            Button { showTime = false } label: {
+                Label("Kalender", systemImage: "calendar")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.text)
-                Spacer(minLength: 0)
-                navButton("chevron.left", by: -1)
-                navButton("chevron.right", by: 1)
+                    .padding(.horizontal, 16).frame(height: 40)
+                    .glassEffect(.regular.interactive(), in: .capsule)
             }
-            .frame(height: 28)
-            HStack(spacing: 0) {
-                ForEach(Array(["M", "D", "M", "D", "F", "S", "S"].enumerated()), id: \.offset) { _, d in
-                    Text(d).font(.caption2.weight(.medium)).foregroundStyle(Theme.textSoft)
-                        .frame(width: cell)
-                }
-            }
-            VStack(spacing: rowSpacing) {
-                ForEach(weeks, id: \.self) { week in
-                    HStack(spacing: 0) {
-                        ForEach(week, id: \.self) { day in dayCell(day) }
-                    }
-                }
-            }
+            .buttonStyle(.plain)
         }
-        .frame(width: cell * 7)
+        .padding(.top, 8)
     }
 
-    private func navButton(_ icon: String, by delta: Int) -> some View {
-        Button {
-            withAnimation(.snappy) { month = cal.date(byAdding: .month, value: delta, to: month) ?? month }
-        } label: {
-            Image(systemName: icon).font(.footnote.weight(.bold)).foregroundStyle(Theme.blue)
-                .frame(width: 28, height: 28).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
+    // MARK: Schnellauswahl
 
-    /// Wochen des angezeigten Monats (immer 6 Zeilen, damit die Höhe beim Blättern gleich bleibt).
-    private var weeks: [[Date]] {
-        let first = cal.date(from: cal.dateComponents([.year, .month], from: month))!
-        let offset = (cal.component(.weekday, from: first) - cal.firstWeekday + 7) % 7
-        let start = cal.date(byAdding: .day, value: -offset, to: first)!
-        return (0..<6).map { w in (0..<7).map { d in cal.date(byAdding: .day, value: w * 7 + d, to: start)! } }
-    }
+    private struct Quick { let title: String; let day: Date }
 
-    private func dayCell(_ day: Date) -> some View {
-        let inMonth = cal.isDate(day, equalTo: month, toGranularity: .month)
-        let selected = date != nil && cal.isDate(day, inSameDayAs: current)
-        let today = cal.isDateInToday(day)
-        return Button { pick(day) } label: {
-            Text("\(cal.component(.day, from: day))")
-                .font(.callout.weight(selected ? .bold : .regular))
-                .foregroundStyle(selected ? Color.white : (inMonth ? Theme.text : Theme.textSoft.opacity(0.4)))
-                .frame(width: cell, height: cell)
-                .background {
-                    if selected { Circle().fill(Theme.blue) }
-                    else if today { Circle().strokeBorder(Theme.blue.opacity(0.7), lineWidth: 1.5) }
-                }
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: Schnellauswahl + Uhrzeit
-
-    private func chip(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(Theme.text)
-                .frame(maxWidth: .infinity).frame(height: 30)
-                .glassEffect(.regular.interactive(), in: .capsule)
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// Stunden- und Minutenrad nebeneinander (Höhe 84 = drei sichtbare Zeilen).
-    private var timeWheels: some View {
-        HStack(spacing: 0) {
-            wheel(range: 0..<24, component: .hour)
-            Text(":").font(.headline).foregroundStyle(Theme.textMuted)
-            wheel(range: 0..<60, component: .minute)
-        }
-        .frame(height: 84)
-        .clipped()
-    }
-
-    private func wheel(range: Range<Int>, component: Calendar.Component) -> some View {
-        Picker("", selection: Binding(
-            get: { cal.component(component, from: current) },
-            set: { v in
-                var c = cal.dateComponents([.year, .month, .day, .hour, .minute], from: current)
-                if component == .hour { c.hour = v } else { c.minute = v }
-                date = cal.date(from: c)
-            })) {
-            ForEach(Array(range), id: \.self) { Text(String(format: "%02d", $0)).tag($0) }
-        }
-        .pickerStyle(.wheel)
-        .labelsHidden()
-        .frame(width: 52)
+    /// Die zwei Optionen aus Heute / Morgen / Nächste Woche, die gerade nicht gewählt sind.
+    private var quickOptions: [Quick] {
+        let today = cal.startOfDay(for: Date())
+        let all = [Quick(title: "Heute", day: today),
+                   Quick(title: "Morgen", day: cal.date(byAdding: .day, value: 1, to: today)!),
+                   Quick(title: "Nächste Woche", day: nextMonday())]
+        let rest = date == nil ? all : all.filter { !cal.isDate($0.day, inSameDayAs: current) }
+        return rest.count > 2 ? Array(rest.dropFirst()) : rest
     }
 
     // MARK: Hilfen
 
     /// Setzt den Tag, behält die Uhrzeit.
-    private func pick(_ day: Date) {
+    private func setDay(_ day: Date) {
         let t = cal.dateComponents([.hour, .minute], from: current)
         var c = cal.dateComponents([.year, .month, .day], from: day)
         c.hour = t.hour; c.minute = t.minute
         date = cal.date(from: c)
-        month = day
     }
 
+    private func pick(_ day: Date) { withAnimation(.smooth(duration: 0.3)) { setDay(day) } }
+
     private func nextMonday() -> Date {
-        cal.nextDate(after: Date(), matching: DateComponents(weekday: 2), matchingPolicy: .nextTime) ?? Date()
+        cal.nextDate(after: Date(), matching: DateComponents(weekday: 2), matchingPolicy: .nextTime)
+            .map { cal.startOfDay(for: $0) } ?? Date()
     }
 }
