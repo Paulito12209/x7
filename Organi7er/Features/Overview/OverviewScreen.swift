@@ -1,0 +1,960 @@
+import SwiftUI
+import SwiftData
+import UIKit
+
+/// Übersicht, Port der Android-Übersicht (feature/overview): Kopf auf dunkler Punktlandschaft mit sieben Tageskarten,
+/// KW-Auswahl, „Im Fokus“ und „Verlauf“. Daten per @Query. Einträge öffnen noch nichts, weil die Signatur keine Callbacks dafür hat.
+struct OverviewScreen: View {
+    var openSearch: () -> Void = {}
+    var openSettings: () -> Void = {}
+
+    @Query private var events: [Event]
+    @Query private var tasks: [TaskItem]
+    @Query private var notes: [Note]
+
+    /// Gewählter Tag (Beginn des Tages). Die sieben Karten zeigen die Woche (Mo–So) dieses Tages.
+    @State private var selected: Date = ovCal.startOfDay(for: .now)
+    @State private var feedTab = 0
+
+    var body: some View {
+        let now = Date.now
+        let today = ovCal.startOfDay(for: now)
+        let days = ovDays(now: now, today: today)
+        let weeks = ovWeeks(today: today)
+        let all = events.map { ovEvent($0, today: today) }
+            + tasks.map { ovTask($0, today: today) }
+            + notes.map { ovNote($0) }
+        let focus = all.filter(\.focused).sorted { $0.recent > $1.recent }
+        let opened = all.filter { $0.openedAt != nil }
+            .sorted { ($0.openedAt ?? .distantPast) > ($1.openedAt ?? .distantPast) }
+            .prefix(8)
+            .map { e -> OvEntry in
+                var c = e
+                c.when = ovAgo(e.openedAt ?? now, now: now)
+                return c
+            }
+        let created = all.sorted { $0.createdAt > $1.createdAt }
+            .prefix(8)
+            .map { e -> OvEntry in
+                var c = e
+                c.when = ovAgo(e.createdAt, now: now)
+                return c
+            }
+
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            ScrollView {
+                VStack(spacing: 0) {
+                    hero(days: days, weeks: weeks)
+                    VStack(alignment: .leading, spacing: 34) {
+                        if !focus.isEmpty {
+                            focusSection(focus)
+                        }
+                        feedSection(opened: opened, created: created)
+                    }
+                    .padding(.horizontal, Theme.margin)
+                    .padding(.top, 34)
+                    .padding(.bottom, 120)
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    // MARK: Kopf
+
+    private func hero(days: [OvDay], weeks: [OvWeek]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ScreenHeader(title: "Übersicht", openSearch: openSearch, openSettings: openSettings)
+            OvTileStack(
+                days: days,
+                onSelect: { day in withAnimation(.snappy) { selected = day } },
+                onStep: { n in
+                    withAnimation(.snappy) {
+                        selected = ovCal.date(byAdding: .day, value: n, to: selected) ?? selected
+                    }
+                }
+            )
+            .padding(.horizontal, 8)
+            .padding(.top, 20)
+            OvWeekPicker(
+                weeks: weeks,
+                selectedMonday: ovMonday(of: selected),
+                onSelect: { start in
+                    let offset = ovWeekdayIndex(selected)
+                    withAnimation(.snappy) {
+                        selected = ovCal.date(byAdding: .day, value: offset, to: start) ?? start
+                    }
+                }
+            )
+            .padding(.top, 18)
+            .padding(.bottom, 6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(alignment: .top) {
+            OvHeroBackdrop()
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 36, bottomTrailingRadius: 36, topTrailingRadius: 0))
+                .ignoresSafeArea(edges: .top)
+        }
+    }
+
+    // MARK: Abschnitte
+
+    private func focusSection(_ items: [OvEntry]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            OvSectionTitle("Im Fokus")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(items) { OvFocusCard(entry: $0) }
+                }
+                .padding(.vertical, 4)
+            }
+            .contentMargins(.horizontal, Theme.margin, for: .scrollContent)
+            .padding(.horizontal, -Theme.margin)
+        }
+    }
+
+    private func feedSection(opened: [OvEntry], created: [OvEntry]) -> some View {
+        let list = feedTab == 0 ? opened : created
+        return VStack(alignment: .leading, spacing: 14) {
+            OvSectionTitle("Verlauf")
+            Picker("Verlauf", selection: $feedTab) {
+                Text("Zuletzt geöffnet").tag(0)
+                Text("Zuletzt erstellt").tag(1)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            if list.isEmpty {
+                Text(feedTab == 0 ? "Noch nichts geöffnet." : "Noch nichts erstellt.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textSoft)
+                    .padding(.horizontal, 4)
+            } else {
+                OvFeedList(entries: list)
+            }
+        }
+    }
+
+    // MARK: Daten
+
+    /// Sieben Tage um den gewählten Tag (3 links, gewählter in der Mitte, 3 rechts), mit Zählern und „Als Nächstes“.
+    private func ovDays(now: Date, today: Date) -> [OvDay] {
+        let activeEvents = events.filter { $0.status == .active && $0.subStatus != .cancelled && $0.start != nil }
+        return (-3...3).map { offset in
+            let day = ovCal.date(byAdding: .day, value: offset, to: selected) ?? selected
+            let dayEnd = ovCal.date(byAdding: .day, value: 1, to: day) ?? day
+            let isToday = ovCal.isDate(day, inSameDayAs: now)
+
+            let dayEvents = activeEvents
+                .filter { ($0.start ?? .distantPast) >= day && ($0.start ?? .distantPast) < dayEnd }
+                .sorted { a, b in
+                    if a.allDay != b.allDay { return a.allDay }
+                    return (a.start ?? .distantPast) < (b.start ?? .distantPast)
+                }
+            // Heute zählen auch überfällige offene Aufgaben mit.
+            let dayTasks = tasks.filter { t in
+                guard t.status == .active, let due = t.dueAt else { return false }
+                return isToday ? due < dayEnd : (due >= day && due < dayEnd)
+            }
+            let dayNotes = notes.filter { n in
+                n.status == .active && (n.reminderAt.map { $0 >= day && $0 < dayEnd } ?? false)
+            }.count
+
+            let upcoming = isToday
+                ? dayEvents.filter { ($0.end ?? $0.start ?? .distantPast) > now }
+                : dayEvents
+            let nextEvent = upcoming.first { !$0.allDay } ?? upcoming.first
+            let openTask = dayTasks.first
+
+            let label: String
+            let title: String
+            if let n = nextEvent, n.allDay {
+                label = "Ganztägig"
+                title = n.title
+            } else if let n = nextEvent {
+                label = (isToday ? "Als Nächstes" : "Erster Termin") + " · " + (n.start?.timeText ?? "")
+                title = n.title
+            } else if let t = openTask {
+                label = "Aufgabe"
+                title = t.title
+            } else if day < today {
+                label = ""
+                title = "Vorbei"
+            } else {
+                label = ""
+                title = "Nichts geplant"
+            }
+
+            let raw = nextEvent?.link ?? ""
+            return OvDay(
+                date: day,
+                letter: ["M", "D", "M", "D", "F", "S", "S"][ovWeekdayIndex(day)],
+                weekday: ovWeekdayShort(day),
+                number: "\(ovCal.component(.day, from: day))",
+                headline: ovHeadline(day, today: today),
+                events: dayEvents.count,
+                tasks: dayTasks.count,
+                notes: dayNotes,
+                isToday: isToday,
+                isSelected: ovCal.isDate(day, inSameDayAs: selected),
+                nextLabel: label,
+                nextTitle: title,
+                nextLink: raw.isEmpty ? nil : URL(string: raw),
+                photo: nextEvent?.imageData,
+                birthday: dayEvents.contains { $0.isBirthday }
+            )
+        }
+    }
+
+    private func ovEvent(_ e: Event, today: Date) -> OvEntry {
+        let meta: String
+        if let start = e.start {
+            let day = ovDueLabel(start, today: today)
+            let when = e.allDay ? day : "\(day), \(start.timeText)"
+            meta = (["Termin", when] + (e.location.isEmpty ? [] : [e.location])).joined(separator: " · ")
+        } else {
+            meta = "Termin · Entwurf"
+        }
+        return OvEntry(
+            id: e.persistentModelID,
+            type: .event,
+            title: e.title.isEmpty ? "Ohne Titel" : e.title,
+            meta: meta,
+            image: e.imageData,
+            focused: e.focused,
+            openedAt: e.openedAt,
+            createdAt: e.createdAt
+        )
+    }
+
+    private func ovTask(_ t: TaskItem, today: Date) -> OvEntry {
+        let meta: String
+        if t.status == .done {
+            meta = "Aufgabe · erledigt"
+        } else if let due = t.dueAt {
+            meta = "Aufgabe · fällig \(ovDueLabel(due, today: today))"
+        } else {
+            meta = "Aufgabe · Entwurf"
+        }
+        return OvEntry(
+            id: t.persistentModelID,
+            type: .task,
+            title: t.title.isEmpty ? "Ohne Titel" : t.title,
+            meta: meta,
+            image: nil,
+            focused: t.focused && t.status != .done,
+            openedAt: t.openedAt,
+            createdAt: t.createdAt
+        )
+    }
+
+    private func ovNote(_ n: Note) -> OvEntry {
+        let firstLine = n.body.components(separatedBy: .newlines).first ?? ""
+        let fallback = String(firstLine.prefix(40))
+        let title = !n.title.isEmpty ? n.title : (fallback.isEmpty ? "Ohne Titel" : fallback)
+        return OvEntry(
+            id: n.persistentModelID,
+            type: .note,
+            title: title,
+            meta: n.status == .draft ? "Notiz · Entwurf" : "Notiz",
+            image: nil,
+            focused: n.focused,
+            openedAt: n.openedAt,
+            createdAt: n.createdAt
+        )
+    }
+}
+
+// MARK: - Logik-Helfer (Präfix Ov)
+
+private let ovLocale = Locale(identifier: "de_DE")
+
+/// ISO-Kalender: Woche beginnt am Montag, KW nach ISO.
+private let ovCal: Calendar = {
+    var c = Calendar(identifier: .iso8601)
+    c.locale = ovLocale
+    c.timeZone = .current
+    return c
+}()
+
+/// Farben, die nur hier vorkommen (Verläufe der Punktlandschaft und der silbernen Tageskarte).
+private enum OvColor {
+    static let heroTop = Color(hex: 0x000000)
+    static let heroMid = Color(hex: 0x09090B)
+    static let heroBottom = Color(hex: 0x121316)
+    static let silverTop = Color(hex: 0xF7F8F9)
+    static let silverMid = Color(hex: 0xE9EBEE)
+    static let silverBottom = Color(hex: 0xDCDFE3)
+    static let onSilver = Color(hex: 0x0A0A0B)
+}
+
+private func ovMonday(of d: Date) -> Date {
+    ovCal.dateInterval(of: .weekOfYear, for: d)?.start ?? ovCal.startOfDay(for: d)
+}
+
+/// 0 = Montag … 6 = Sonntag.
+private func ovWeekdayIndex(_ d: Date) -> Int {
+    (ovCal.component(.weekday, from: d) + 5) % 7
+}
+
+private func ovWeekdayShort(_ d: Date) -> String {
+    d.formatted(.dateTime.weekday(.abbreviated).locale(ovLocale)).replacingOccurrences(of: ".", with: "")
+}
+
+private func ovHeadline(_ d: Date, today: Date) -> String {
+    let diff = ovCal.dateComponents([.day], from: today, to: ovCal.startOfDay(for: d)).day ?? 0
+    switch diff {
+    case 0: return "Heute"
+    case 1: return "Morgen"
+    case -1: return "Gestern"
+    default: return d.formatted(.dateTime.weekday(.wide).locale(ovLocale))
+    }
+}
+
+/// „Heute“, „Morgen“, „Gestern“ oder „Mo, 23. Nov.“
+private func ovDueLabel(_ d: Date, today: Date) -> String {
+    let diff = ovCal.dateComponents([.day], from: today, to: ovCal.startOfDay(for: d)).day ?? 0
+    switch diff {
+    case 0: return "Heute"
+    case 1: return "Morgen"
+    case -1: return "Gestern"
+    default: return d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(ovLocale))
+    }
+}
+
+/// „gerade eben“, „vor 5 Min“, „08:12“ (heute), „gestern“, „Mo, 23. Nov.“
+private func ovAgo(_ at: Date, now: Date) -> String {
+    let minutes = Int(now.timeIntervalSince(at) / 60)
+    if minutes < 1 { return "gerade eben" }
+    if minutes < 60 { return "vor \(minutes) Min" }
+    if ovCal.isDate(at, inSameDayAs: now) { return at.timeText }
+    let yesterday = ovCal.date(byAdding: .day, value: -1, to: now) ?? now
+    if ovCal.isDate(at, inSameDayAs: yesterday) { return "gestern" }
+    return at.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(ovLocale))
+}
+
+private func ovWeeks(today: Date) -> [OvWeek] {
+    let current = ovMonday(of: today)
+    return (-8...16).compactMap { w in
+        guard let start = ovCal.date(byAdding: .weekOfYear, value: w, to: current) else { return nil }
+        let thursday = ovCal.date(byAdding: .day, value: 3, to: start) ?? start
+        return OvWeek(start: start, number: ovCal.component(.weekOfYear, from: thursday), isCurrent: w == 0)
+    }
+}
+
+// MARK: - Modelle
+
+private struct OvDay: Identifiable {
+    let date: Date
+    /// „M“, „D“, „M“, „D“, „F“, „S“, „S“.
+    let letter: String
+    /// „Di“ in der großen Karte.
+    let weekday: String
+    let number: String
+    /// „Heute“, „Morgen“, „Mittwoch“ …
+    let headline: String
+    let events: Int
+    let tasks: Int
+    let notes: Int
+    let isToday: Bool
+    let isSelected: Bool
+    /// „Als Nächstes · 10:00“, „Aufgabe“ oder leer.
+    let nextLabel: String
+    let nextTitle: String
+    let nextLink: URL?
+    /// Titelbild des nächsten Termins: füllt die große Karte.
+    let photo: Data?
+    let birthday: Bool
+
+    var id: Date { date }
+}
+
+private struct OvWeek: Identifiable {
+    let start: Date
+    let number: Int
+    let isCurrent: Bool
+
+    var id: Date { start }
+}
+
+private struct OvEntry: Identifiable {
+    let id: PersistentIdentifier
+    let type: EntryType
+    let title: String
+    let meta: String
+    let image: Data?
+    let focused: Bool
+    let openedAt: Date?
+    let createdAt: Date
+    /// Zeit rechts in der Verlaufszeile („vor 5 Min“, „08:12“, …).
+    var when = ""
+
+    var recent: Date { openedAt ?? createdAt }
+}
+
+// MARK: - Punktlandschaft
+
+private struct OvDotRow {
+    let points: [CGPoint]
+    let alpha: Double
+    let size: CGFloat
+}
+
+/// Punkte auf einer Ebene, von einer Kamera aus gesehen (wie HeroBackground.kt): vorne groß und kräftig, zum Horizont klein und blass.
+private func ovDotRows(width w: CGFloat, height h: CGFloat, horizon: CGFloat) -> [OvDotRow] {
+    let depth = h - horizon
+    let spacing: CGFloat = 8
+    var rows: [OvDotRow] = []
+    var z: CGFloat = 1
+    while z < 18 {
+        let half = ceil(w / 2 * z / spacing) + 1
+        var pts: [CGPoint] = []
+        var i = -half
+        while i <= half {
+            let x = w / 2 + i * spacing / z
+            // Sanfte Hügel, zur Mitte hin höher.
+            let side = (x - w / 2) / (w * 0.6)
+            let elev = 0.32 * (0.5 + 0.5 * sin(i * 0.09 + z * 0.55)) * exp(-side * side)
+            let y = horizon + depth * (1 - elev) / z
+            if y >= 0 && y <= h { pts.append(CGPoint(x: x, y: y)) }
+            i += 1
+        }
+        let far = min(max((18 - z) / 8, 0), 1)
+        let rowY = horizon + depth / z
+        let bottom = min(max((h - rowY) / 90, 0.12), 1)
+        let alpha = Double(0.42 / pow(z, 0.55) * far * bottom)
+        let dot = max(1.9 / sqrt(z), 0.8)
+        rows.append(OvDotRow(points: pts, alpha: alpha, size: dot))
+        z *= 1.085
+    }
+    return rows
+}
+
+private struct OvHeroBackdrop: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let w = size.width
+            let h = size.height
+            let horizon = h * 0.56
+            let full = Path(CGRect(origin: .zero, size: size))
+            ctx.fill(full, with: .linearGradient(
+                Gradient(stops: [
+                    .init(color: OvColor.heroTop, location: 0),
+                    .init(color: OvColor.heroMid, location: 0.45),
+                    .init(color: OvColor.heroBottom, location: 1),
+                ]),
+                startPoint: .zero,
+                endPoint: CGPoint(x: 0, y: h)
+            ))
+            ctx.fill(full, with: .radialGradient(
+                Gradient(colors: [Color.white.opacity(0.05), Color.clear]),
+                center: CGPoint(x: w * 0.2, y: h * 0.3),
+                startRadius: 0,
+                endRadius: w * 0.9
+            ))
+            ctx.fill(full, with: .radialGradient(
+                Gradient(colors: [Color.white.opacity(0.06), Color.clear]),
+                center: CGPoint(x: w * 0.5, y: horizon),
+                startRadius: 0,
+                endRadius: w * 0.65
+            ))
+            for row in ovDotRows(width: w, height: h, horizon: horizon) {
+                var dots = Path()
+                let r = row.size / 2
+                for p in row.points {
+                    dots.addEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: row.size, height: row.size))
+                }
+                ctx.fill(dots, with: .color(Color.white.opacity(row.alpha)))
+            }
+        }
+    }
+}
+
+// MARK: - Tageskarten
+
+private struct OvTileStack: View {
+    let days: [OvDay]
+    var onSelect: (Date) -> Void
+    var onStep: (Int) -> Void
+
+    /// Gemessene Breite (ohne Seitenabstand), daraus wächst die große Karte.
+    @State private var width: CGFloat = 374
+
+    private let strip: CGFloat = 31
+    private let overlap: CGFloat = 20
+
+    var body: some View {
+        let active = days.firstIndex(where: \.isSelected) ?? 0
+        let big = max(width - strip * CGFloat(max(days.count - 1, 0)), 104)
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
+                let isActive = i == active
+                let depth = abs(i - active)
+                let x = tileX(index: i, active: active, big: big, width: width)
+                OvDayTile(day: day, active: isActive, stripOnRight: i > active, strip: strip, depth: depth)
+                    .frame(width: isActive ? big : strip + overlap, height: big + 44)
+                    .offset(x: x)
+                    .zIndex(isActive ? 100 : Double(10 - depth))
+                    .onTapGesture {
+                        if !isActive { onSelect(day.date) }
+                    }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(height: big + 44)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: { width = $0 })
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 18).onEnded { v in
+                let dx = v.translation.width
+                if abs(dx) > 40 && abs(dx) > abs(v.translation.height) {
+                    onStep(dx < 0 ? 1 : -1)
+                }
+            }
+        )
+        .animation(.snappy, value: days[active].date)
+    }
+
+    /// Die gewählte Karte steht mittig; links und rechts stapeln sich die schmalen Streifen der anderen Tage.
+    private func tileX(index i: Int, active: Int, big: CGFloat, width: CGFloat) -> CGFloat {
+        let activeX = (width - big) / 2
+        if i < active { return activeX - strip * CGFloat(active - i) }
+        if i == active { return activeX }
+        return activeX + big - overlap + strip * CGFloat(i - active - 1)
+    }
+}
+
+private struct OvDayTile: View {
+    let day: OvDay
+    let active: Bool
+    let stripOnRight: Bool
+    let strip: CGFloat
+    let depth: Int
+
+    private let radius: CGFloat = 28
+
+    var body: some View {
+        // Aktiv: rundum. Schmal: nur die sichtbare Außenseite rund, die verdeckte Seite gerade.
+        let leading: CGFloat = (active || !stripOnRight) ? radius : 0
+        let trailing: CGFloat = (active || stripOnRight) ? radius : 0
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: leading,
+            bottomLeadingRadius: leading,
+            bottomTrailingRadius: trailing,
+            topTrailingRadius: trailing
+        )
+        ZStack {
+            fill(shape)
+            if active {
+                OvBigTileContent(day: day)
+            } else {
+                OvSmallTileContent(day: day, onRight: stripOnRight)
+            }
+        }
+        .clipShape(shape)
+        .overlay {
+            if !active {
+                shape.stroke(Color.white.opacity(0.07), lineWidth: 1)
+            }
+        }
+        .shadow(color: .black.opacity(active ? 0.45 : 0.25), radius: active ? 16 : 6, y: active ? 8 : 2)
+        .contentShape(shape)
+    }
+
+    @ViewBuilder private func fill(_ shape: UnevenRoundedRectangle) -> some View {
+        if active {
+            if let data = day.photo, let photo = UIImage(data: data) {
+                // Termin-Bild als Kartenhintergrund, darüber der milchige Halo und ein Verlauf für die weiße Schrift.
+                Color.clear
+                    .overlay { Image(uiImage: photo).resizable().scaledToFill() }
+                    .overlay {
+                        LinearGradient(stops: [
+                            .init(color: .black.opacity(0.38), location: 0),
+                            .init(color: .black.opacity(0.06), location: 0.32),
+                            .init(color: .black.opacity(0.10), location: 0.55),
+                            .init(color: .black.opacity(0.62), location: 1),
+                        ], startPoint: .top, endPoint: .bottom)
+                    }
+                    .overlay {
+                        shape.stroke(Color.white.opacity(0.35), lineWidth: 14).blur(radius: 7)
+                    }
+            } else {
+                // Mattes Silber mit Glanz oben (Dunkelmodus der Vorlage).
+                LinearGradient(stops: [
+                    .init(color: OvColor.silverTop, location: 0),
+                    .init(color: OvColor.silverMid, location: 0.55),
+                    .init(color: OvColor.silverBottom, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+                .overlay {
+                    LinearGradient(colors: [Color.white.opacity(0.6), Color.white.opacity(0)], startPoint: .top, endPoint: .center)
+                }
+            }
+        } else {
+            Theme.surface
+                .overlay { Color.white.opacity(0.018 * Double(6 - min(depth, 6))) }
+                .overlay {
+                    if day.birthday {
+                        LinearGradient(colors: [
+                            Color(hex: 0xB0303A).opacity(0.26),
+                            Color(hex: 0xB36A1F).opacity(0.26),
+                            Color(hex: 0x9A9A22).opacity(0.26),
+                            Color(hex: 0x2F8F4E).opacity(0.26),
+                            Color(hex: 0x2A6FB0).opacity(0.26),
+                            Color(hex: 0x6A3FB0).opacity(0.26),
+                        ], startPoint: .top, endPoint: .bottom)
+                    }
+                }
+        }
+    }
+}
+
+private struct OvBigTileContent: View {
+    let day: OvDay
+
+    var body: some View {
+        let light = day.photo != nil
+        let ink: Color = light ? .white : OvColor.onSilver
+        let soft = ink.opacity(light ? 0.75 : 0.6)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .lastTextBaseline, spacing: 8) {
+                        Text(day.weekday)
+                            .font(.system(size: 28, weight: .medium))
+                        Text(day.number)
+                            .font(.system(size: 22, weight: .semibold, design: .monospaced))
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    Text(day.headline)
+                        .font(.caption)
+                        .foregroundStyle(soft)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                Spacer(minLength: 0)
+                if let link = day.nextLink {
+                    Link(destination: link) {
+                        Image(systemName: "video.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .frame(width: 36, height: 36)
+                            .background(ink.opacity(0.14), in: Circle())
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 12) {
+                OvBadge(icon: "calendar", n: day.events, ink: ink)
+                OvBadge(icon: "checklist", n: day.tasks, ink: ink)
+                OvBadge(icon: "note.text", n: day.notes, ink: ink)
+            }
+            .padding(.bottom, 12)
+            if !day.nextLabel.isEmpty {
+                Text(day.nextLabel)
+                    .font(.system(size: 12))
+                    .foregroundStyle(soft)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            Text(day.nextTitle)
+                .font(.system(size: 18, weight: .semibold))
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+                .multilineTextAlignment(.leading)
+        }
+        .foregroundStyle(ink)
+        .padding(.top, 16)
+        .padding(.bottom, 16)
+        .padding(.leading, 18)
+        .padding(.trailing, 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private struct OvBadge: View {
+    let icon: String
+    let n: Int
+    let ink: Color
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(ink.opacity(0.14)))
+                .overlay(Circle().stroke(ink.opacity(0.3), lineWidth: 1))
+            Text("\(n)")
+                .font(.system(size: 15, weight: .semibold, design: .monospaced))
+        }
+    }
+}
+
+private struct OvSmallTileContent: View {
+    let day: OvDay
+    let onRight: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(day.letter)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Theme.textSoft)
+            Text(day.number)
+                .font(.system(size: 13, weight: .bold, design: .monospaced))
+                .foregroundStyle(day.isToday ? Theme.text : Theme.textMuted)
+                .padding(.top, 4)
+            if day.isToday {
+                Circle()
+                    .fill(Theme.yellow)
+                    .frame(width: 4, height: 4)
+                    .padding(.top, 3)
+            }
+            Spacer(minLength: 6)
+            OvStackCount(icon: "calendar", n: day.events)
+            OvStackCount(icon: "checklist", n: day.tasks)
+                .padding(.top, 6)
+        }
+        .padding(.vertical, 14)
+        .frame(width: 31)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: onRight ? .trailing : .leading)
+    }
+}
+
+private struct OvStackCount: View {
+    let icon: String
+    let n: Int
+
+    var body: some View {
+        VStack(spacing: 3) {
+            Image(systemName: icon)
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.textSoft)
+            Text(n == 0 ? "-" : "\(n)")
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundStyle(n == 0 ? Theme.textSoft : Theme.text)
+        }
+    }
+}
+
+// MARK: - KW-Auswahl
+
+private struct OvWeekPicker: View {
+    let weeks: [OvWeek]
+    let selectedMonday: Date
+    var onSelect: (Date) -> Void
+
+    @State private var scrollID: Date?
+    @State private var width: CGFloat = 390
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ForEach(weeks) { w in
+                    weekItem(w)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollPosition(id: $scrollID, anchor: .center)
+        // So viel Rand, dass auch die erste und letzte Woche mittig stehen können.
+        .contentMargins(.horizontal, max(width / 2 - 36, 0), for: .scrollContent)
+        .mask(edgeMask)
+        .frame(height: 44)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: { width = $0 })
+        .onAppear { scrollID = selectedMonday }
+        .onChange(of: selectedMonday) { _, new in
+            withAnimation(.snappy) { scrollID = new }
+        }
+    }
+
+    /// Die Wochen blenden links und rechts über 32 pt aus.
+    private var edgeMask: some View {
+        let f = min(32 / max(width, 1), 0.45)
+        return LinearGradient(stops: [
+            .init(color: .clear, location: 0),
+            .init(color: .black, location: f),
+            .init(color: .black, location: 1 - f),
+            .init(color: .clear, location: 1),
+        ], startPoint: .leading, endPoint: .trailing)
+    }
+
+    @ViewBuilder private func weekItem(_ w: OvWeek) -> some View {
+        let sel = w.start == selectedMonday
+        Button {
+            onSelect(w.start)
+        } label: {
+            if sel {
+                HStack(spacing: 8) {
+                    Text("KW")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.textMuted)
+                    Text("\(w.number)")
+                        .font(.system(size: 17, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Theme.text)
+                }
+                .padding(.horizontal, 22)
+                .frame(height: 38)
+                .glassEffect(.regular.interactive(), in: OvTrapezoid())
+            } else {
+                Text("\(w.number)")
+                    .font(.system(size: 15, weight: .medium, design: .monospaced))
+                    .foregroundStyle(w.isCurrent ? Theme.text : Theme.textSoft)
+                    .padding(.horizontal, 10)
+                    .frame(height: 38)
+            }
+        }
+        .buttonStyle(.plain)
+        .id(w.start)
+        .accessibilityLabel("Kalenderwoche \(w.number)")
+    }
+}
+
+/// Trapez für die gewählte KW: oben die kürzere, unten die längere Kante (wie in der Android-Vorlage).
+private struct OvTrapezoid: Shape {
+    func path(in r: CGRect) -> Path {
+        let d: CGFloat = 9
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + d, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - d, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+// MARK: - Im Fokus und Verlauf
+
+private struct OvFocusCard: View {
+    let entry: OvEntry
+
+    var body: some View {
+        if let data = entry.image, let photo = UIImage(data: data) {
+            // Mit Bild: festes Querformat 16:9 bei Höhe 112, Bild oben ausgerichtet, weiße Schrift auf dem Halo.
+            Color.clear
+                .overlay { Image(uiImage: photo).resizable().scaledToFill() }
+                .overlay {
+                    LinearGradient(stops: [
+                        .init(color: .black.opacity(0.38), location: 0),
+                        .init(color: .black.opacity(0.06), location: 0.32),
+                        .init(color: .black.opacity(0.10), location: 0.55),
+                        .init(color: .black.opacity(0.62), location: 1),
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+                .overlay { text(ink: .white, soft: .white.opacity(0.8)) }
+                .frame(width: 199, height: 112)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .shadow(color: .black.opacity(0.4), radius: 12, y: 6)
+        } else {
+            text(ink: Theme.text, soft: Theme.textSoft)
+                .frame(width: 148, height: 112, alignment: .topLeading)
+                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+    }
+
+    private func text(ink: Color, soft: Color) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 5) {
+                Image(systemName: entry.type.icon)
+                    .font(.footnote)
+                Text(entry.type.label)
+                    .font(.caption)
+            }
+            .foregroundStyle(soft)
+            Text(entry.title)
+                .font(.system(size: 14.5, weight: .semibold))
+                .lineLimit(2)
+                .foregroundStyle(ink)
+                .padding(.top, 6)
+            Spacer(minLength: 0)
+            Text(entry.meta.components(separatedBy: " · ").dropFirst().joined(separator: " · "))
+                .font(.caption)
+                .foregroundStyle(soft)
+                .lineLimit(1)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private struct OvFeedList: View {
+    let entries: [OvEntry]
+
+    var body: some View {
+        // Einzelne Flächen: außen 16, innen 4 abgerundet, kleine Lücke dazwischen.
+        VStack(spacing: 2) {
+            ForEach(Array(entries.enumerated()), id: \.element.id) { i, entry in
+                let first = i == 0
+                let last = i == entries.count - 1
+                OvFeedRow(entry: entry)
+                    .background(
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: first ? 16 : 4,
+                            bottomLeadingRadius: last ? 16 : 4,
+                            bottomTrailingRadius: last ? 16 : 4,
+                            topTrailingRadius: first ? 16 : 4
+                        )
+                        .fill(Theme.surface)
+                    )
+            }
+        }
+    }
+}
+
+private struct OvFeedRow: View {
+    let entry: OvEntry
+
+    var body: some View {
+        let parts = entry.meta.components(separatedBy: " · ")
+        let kind = parts.first ?? ""
+        let draft = parts.contains("Entwurf")
+        let rest = parts.dropFirst().filter { $0 != "Entwurf" }.joined(separator: " · ")
+        HStack(spacing: 12) {
+            Image(systemName: entry.type.icon)
+                .font(.system(size: 17))
+                .foregroundStyle(Theme.text)
+                .frame(width: 34, height: 34)
+                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.title)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(rest.isEmpty ? kind : "\(kind) · \(rest)")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSoft)
+                        .lineLimit(1)
+                    if draft {
+                        Text("Entwurf")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(Theme.textMuted)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 1)
+                            .overlay(Capsule().stroke(Theme.textSoft.opacity(0.5), lineWidth: 1))
+                    }
+                }
+            }
+            Spacer(minLength: 8)
+            Text(entry.when)
+                .font(.footnote)
+                .foregroundStyle(Theme.textSoft)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+    }
+}
+
+private struct OvSectionTitle: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 22, weight: .semibold))
+            .foregroundStyle(Theme.text)
+            .padding(.horizontal, 2)
+            .accessibilityAddTraits(.isHeader)
+    }
+}

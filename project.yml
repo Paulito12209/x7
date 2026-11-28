@@ -1,0 +1,30 @@
+name: Organi7er
+options:
+  bundleIdPrefix: app.organi7er
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGNING_ALLOWED: NO
+targets:
+  Organi7er:
+    type: application
+    platform: iOS
+    sources: [Organi7er]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.organi7er.ios
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: X7
+        PRODUCT_NAME: X7
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        INFOPLIST_KEY_NSCameraUsageDescription: "Für Fotos im Composer."
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Für Fotos aus der Galerie."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Für Diktat im Composer."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Für Diktat im Composer."
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait

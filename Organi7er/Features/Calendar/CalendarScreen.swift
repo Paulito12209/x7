@@ -1,0 +1,655 @@
+import SwiftUI
+import SwiftData
+import UIKit
+
+/// Segment-Auswahl der Termin-Ansicht (wie Android: Entwürfe · Aktiv · Erledigt).
+private enum CalFilter: String, CaseIterable, Identifiable {
+    case draft, active, done
+    var id: String { rawValue }
+    var label: String { switch self { case .draft: "Entwürfe"; case .active: "Aktiv"; case .done: "Erledigt" } }
+}
+
+/// Montag als erster Wochentag, deutsches Datumsformat.
+private var calDE: Calendar {
+    var c = Calendar(identifier: .gregorian)
+    c.locale = Locale(identifier: "de_DE")
+    c.firstWeekday = 2
+    return c
+}
+
+/// Gruppenform: äußere Ecken 16, innen 4.
+private func calGroupShape(_ index: Int, _ count: Int) -> UnevenRoundedRectangle {
+    let top: CGFloat = index == 0 ? 16 : 4
+    let bottom: CGFloat = index == count - 1 ? 16 : 4
+    return UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom,
+                                  bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous)
+}
+
+private func calSubColor(_ s: EventSubStatus) -> Color {
+    switch s {
+    case .tentative: Theme.yellow
+    case .postponed: Theme.textSoft
+    case .cancelled: Theme.red
+    }
+}
+
+/// Standard-Kalender, falls noch keine angelegt sind (wie Android).
+private let calDefaultNames = ["Arbeit", "Privat", "Gesundheit"]
+
+/// Entwurf-Planung: morgen 09:00.
+private func calTomorrowNine() -> Date {
+    let tomorrow = calDE.date(byAdding: .day, value: 1, to: calDE.startOfDay(for: .now)) ?? .now
+    return calDE.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow
+}
+
+/// „vor 2 Stunden“ auf Deutsch.
+private func calAgo(_ d: Date) -> String {
+    d.formatted(.relative(presentation: .named, unitsStyle: .wide).locale(Locale(identifier: "de_DE")))
+}
+
+/// Termine: Kopfzeile mit Monat (Tippen = Monatswahl) und „Heute“, Segment, Wochenleiste, Farblegende, Tagesliste.
+struct CalendarScreen: View {
+    var openSearch: () -> Void = {}
+    var openSettings: () -> Void = {}
+
+    @Query private var events: [Event]
+    @Query private var calendarEntities: [CalendarEntity]
+    @State private var filter: CalFilter = .active
+    @State private var selectedDay: Date = Calendar.current.startOfDay(for: .now)
+    @State private var showMonthPicker = false
+    @State private var editing: Event?
+    @State private var editPlanning = false
+
+    /// Kalendernamen für Legende und Auswahl im Sheet.
+    private var calendarNames: [String] {
+        let names = Set(calendarEntities.map(\.name) + events.map(\.calendarName))
+        return names.isEmpty ? calDefaultNames : names.sorted()
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScreenHeader(title: "Termine", openSearch: openSearch, openSettings: openSettings) {
+                HStack(spacing: 10) {
+                    Button { showMonthPicker = true } label: {
+                        HStack(spacing: 4) {
+                            Text(selectedDay.formatted(.dateTime.month(.wide).year().locale(Locale(identifier: "de_DE"))))
+                            Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Theme.textSoft)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Monat wählen")
+
+                    Spacer(minLength: 0)
+
+                    if filter == .active && !calDE.isDateInToday(selectedDay) {
+                        Button("Heute") {
+                            withAnimation(.snappy) { selectedDay = calDE.startOfDay(for: .now) }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(.glass)
+                    }
+                }
+            }
+
+            Picker("Ansicht", selection: $filter) {
+                ForEach(CalFilter.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, Theme.margin)
+            .padding(.top, 12)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    switch filter {
+                    case .draft:
+                        draftList
+                    case .active:
+                        weekStrip
+                        legend
+                        Text(dayTitle)
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(Theme.text)
+                            .padding(.top, 4)
+                        dayList
+                    case .done:
+                        doneList
+                    }
+                }
+                .padding(.horizontal, Theme.margin)
+                .padding(.top, 14)
+                .padding(.bottom, 16)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .sheet(isPresented: $showMonthPicker) { monthSheet }
+        .sheet(item: $editing) { e in
+            CalEventSheet(event: e, planning: editPlanning, calendarNames: calendarNames)
+        }
+    }
+
+    // MARK: Aktionen und Farben
+
+    private func open(_ e: Event, planning: Bool = false) {
+        e.openedAt = .now
+        editPlanning = planning
+        editing = e
+    }
+
+    /// Kalenderfarbe aus SwiftData (Hex), sonst Standardfarbe.
+    private func color(_ name: String) -> Color {
+        if let hex = calendarEntities.first(where: { $0.name == name })?.colorHex {
+            let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+            if let value = UInt32(digits, radix: 16) { return Color(hex: value) }
+        }
+        return Theme.calendarColor(name)
+    }
+
+    /// Tag liegt im Termin (auch mehrtägig).
+    private func occurs(_ e: Event, on day: Date) -> Bool {
+        guard let s = e.start else { return false }
+        let d = calDE.startOfDay(for: day)
+        let sDay = calDE.startOfDay(for: s)
+        if let en = e.end, en > s {
+            return sDay <= d && d <= calDE.startOfDay(for: en)
+        }
+        return sDay == d
+    }
+
+    // MARK: Kopf-Monat, Titel und Legende
+
+    private var dayTitle: String {
+        let de = Locale(identifier: "de_DE")
+        let short = selectedDay.formatted(.dateTime.day().month(.abbreviated).locale(de))
+        if calDE.isDateInToday(selectedDay) { return "Heute · \(short)" }
+        if calDE.isDateInTomorrow(selectedDay) { return "Morgen · \(short)" }
+        if calDE.isDateInYesterday(selectedDay) { return "Gestern · \(short)" }
+        return selectedDay.dayTitle
+    }
+
+    private var monthSheet: some View {
+        NavigationStack {
+            DatePicker("Tag", selection: $selectedDay, displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .labelsHidden()
+                .environment(\.locale, Locale(identifier: "de_DE"))
+                .padding(.horizontal)
+                .navigationTitle("Monat wählen")
+                .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    /// Farblegende der Kalender (wie Android).
+    private var legend: some View {
+        HStack(spacing: 14) {
+            ForEach(calendarNames, id: \.self) { name in
+                HStack(spacing: 6) {
+                    Circle().fill(color(name)).frame(width: 8, height: 8)
+                    Text(name).font(.caption).foregroundStyle(Theme.textMuted)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    // MARK: Wochenleiste
+
+    private var weekDays: [Date] {
+        let start = calDE.dateInterval(of: .weekOfYear, for: selectedDay)?.start ?? selectedDay
+        return (0..<7).compactMap { calDE.date(byAdding: .day, value: $0, to: start) }
+    }
+
+    private var weekStrip: some View {
+        HStack(spacing: 0) {
+            ForEach(weekDays, id: \.self) { day in
+                Button { selectedDay = day } label: {
+                    CalDayCell(day: day, selected: calDE.isDate(day, inSameDayAs: selectedDay),
+                               dots: dotColors(on: day), calendar: calDE)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 24).onEnded { value in
+                let shift = value.translation.width < -40 ? 7 : (value.translation.width > 40 ? -7 : 0)
+                guard shift != 0, let day = calDE.date(byAdding: .day, value: shift, to: selectedDay) else { return }
+                withAnimation(.snappy) { selectedDay = day }
+            }
+        )
+    }
+
+    /// Kalenderfarben der aktiven Termine an einem Tag (max. 3 Punkte, ohne abgesagte).
+    private func dotColors(on day: Date) -> [Color] {
+        var names: [String] = []
+        for e in events where e.status == .active && e.subStatus != .cancelled && occurs(e, on: day) {
+            if !names.contains(e.calendarName) { names.append(e.calendarName) }
+        }
+        return names.prefix(3).map { color($0) }
+    }
+
+    // MARK: Listen
+
+    private var dayEvents: [Event] {
+        events
+            .filter { $0.status == .active && occurs($0, on: selectedDay) }
+            .sorted { a, b in
+                (a.allDay ? 0 : 1, a.start ?? .distantPast) < (b.allDay ? 0 : 1, b.start ?? .distantPast)
+            }
+    }
+
+    /// Tagesliste mit gelber "Jetzt"-Linie; aktualisiert sich jede Minute.
+    private var dayList: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { tl in
+            let now = tl.date
+            let items = dayEvents
+            let isToday = calDE.isDateInToday(selectedDay)
+            let nowIndex = items.firstIndex { !$0.allDay && ($0.start ?? .distantPast) > now } ?? items.count
+            VStack(spacing: 10) {
+                if items.isEmpty {
+                    emptyState("Keine Termine an diesem Tag.")
+                }
+                ForEach(Array(items.enumerated()), id: \.element.persistentModelID) { i, e in
+                    if isToday && !items.isEmpty && i == nowIndex { CalNowLine(date: now) }
+                    CalEventRow(event: e, color: color(e.calendarName),
+                                leadTop: e.allDay ? "ganzt." : (e.start?.timeText ?? ""),
+                                onOpen: { open(e) })
+                }
+                if isToday && !items.isEmpty && nowIndex == items.count { CalNowLine(date: now) }
+            }
+        }
+    }
+
+    private var draftList: some View {
+        let items = events.filter { $0.status == .draft }.sorted { $0.createdAt > $1.createdAt }
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Termin-Ideen ohne feste Zeit. Mit „Planen“ bekommen sie Datum und Uhrzeit und werden aktiv.")
+                .font(.footnote)
+                .foregroundStyle(Theme.textSoft)
+            if items.isEmpty { emptyState("Keine Entwürfe. Lege einen Termin mit „Noch ohne feste Zeit“ an.") }
+            VStack(spacing: 2) {
+                ForEach(Array(items.enumerated()), id: \.element.persistentModelID) { i, e in
+                    CalDraftRow(event: e, index: i, count: items.count,
+                                onOpen: { open(e) },
+                                onPlan: { open(e, planning: true) })
+                }
+            }
+        }
+    }
+
+    private var doneList: some View {
+        let items = Array(events.filter { $0.status == .done }
+            .sorted { ($0.start ?? .distantPast) > ($1.start ?? .distantPast) }
+            .prefix(60))
+        let de = Locale(identifier: "de_DE")
+        return VStack(spacing: 10) {
+            if items.isEmpty { emptyState("Noch keine erledigten Termine.") }
+            ForEach(items, id: \.persistentModelID) { e in
+                CalEventRow(event: e, color: color(e.calendarName),
+                            leadTop: e.start?.formatted(.dateTime.weekday(.abbreviated).locale(de)) ?? "",
+                            leadBottom: e.start?.formatted(.dateTime.day().month(.twoDigits).locale(de)),
+                            onOpen: { open(e) })
+            }
+        }
+    }
+
+    private func emptyState(_ text: String) -> some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundStyle(Theme.textSoft)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 24)
+    }
+}
+
+// MARK: - Hilfs-Views
+
+/// Eine Tageszelle der Wochenleiste: Wochentag, Tageszahl im Kreis, Punkte in Kalenderfarbe.
+private struct CalDayCell: View {
+    let day: Date
+    let selected: Bool
+    let dots: [Color]
+    let calendar: Calendar
+
+    var body: some View {
+        let isToday = calendar.isDateInToday(day)
+        VStack(spacing: 6) {
+            Text(day.formatted(.dateTime.weekday(.abbreviated).locale(Locale(identifier: "de_DE"))))
+                .font(.caption2)
+                .foregroundStyle(Theme.textSoft)
+            ZStack {
+                if selected { Circle().fill(Theme.primary) }
+                if isToday && !selected { Circle().strokeBorder(Theme.blue, lineWidth: 2) }
+                Text("\(calendar.component(.day, from: day))")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Theme.text)
+            }
+            .frame(width: 40, height: 40)
+            HStack(spacing: 3) {
+                ForEach(Array(dots.enumerated()), id: \.offset) { _, c in
+                    Circle().fill(c).frame(width: 5, height: 5)
+                }
+            }
+            .frame(height: 5)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+    }
+}
+
+/// Gelbe "Jetzt"-Linie mit Uhrzeit.
+private struct CalNowLine: View {
+    let date: Date
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(date.timeText)
+                .font(.caption.bold())
+                .foregroundStyle(Theme.yellow)
+                .frame(width: 44, alignment: .trailing)
+            Circle().fill(Theme.yellow).frame(width: 8, height: 8)
+            Rectangle().fill(Theme.yellow).frame(height: 1.5)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+private struct CalTag: View {
+    let text: String
+    let color: Color
+
+    var body: some View {
+        Text(text)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(color.opacity(0.15), in: Capsule())
+    }
+}
+
+/// Termin-Karte wie Android: Uhrzeit links, farbiger Balken, Titel, Zeitspanne · Ort, Status.
+/// Abgesagte Termine sind abgedimmt. Tippen öffnet das Bearbeiten-Sheet.
+private struct CalEventRow: View {
+    let event: Event
+    let color: Color
+    var leadTop: String
+    var leadBottom: String? = nil
+    let onOpen: () -> Void
+
+    private var isDone: Bool { event.status == .done }
+    private var isCancelled: Bool { event.subStatus == .cancelled }
+
+    private var rangeText: String {
+        if event.allDay { return "ganztägig" }
+        guard let s = event.start else { return "" }
+        if let e = event.end { return "\(s.timeText)–\(e.timeText)" }
+        return s.timeText
+    }
+
+    private var meta: String {
+        [rangeText, event.location].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(leadTop)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.textSoft)
+                if let bottom = leadBottom {
+                    Text(bottom)
+                        .font(.caption2)
+                        .foregroundStyle(Theme.textSoft)
+                }
+            }
+            .frame(width: 44, alignment: .trailing)
+            .padding(.top, 14)
+
+            HStack(spacing: 12) {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(color)
+                    .frame(width: 4)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(event.title)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(isDone || isCancelled ? Theme.textSoft : Theme.text)
+                        .strikethrough(isDone)
+                        .lineLimit(2)
+                    HStack(spacing: 6) {
+                        if !meta.isEmpty {
+                            Text(meta)
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.textMuted)
+                                .lineLimit(1)
+                        }
+                        if let sub = event.subStatus {
+                            CalTag(text: sub.label, color: calSubColor(sub))
+                        }
+                        if event.isBirthday {
+                            CalTag(text: "Geburtstag", color: Theme.yellow)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onOpen)
+        }
+        .opacity(isCancelled ? 0.5 : 1)
+    }
+}
+
+/// Entwurf mit Knopf "Planen" (öffnet das Sheet im Planungsmodus).
+private struct CalDraftRow: View {
+    let event: Event
+    let index: Int
+    let count: Int
+    let onOpen: () -> Void
+    let onPlan: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(event.title)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Theme.text)
+                Text(event.note.isEmpty ? "\(calAgo(event.createdAt)) notiert" : event.note)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSoft)
+                    .lineLimit(1)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onOpen)
+            Spacer(minLength: 0)
+            Button("Planen", action: onPlan)
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.primary)
+                .controlSize(.small)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+        .background(Theme.surface, in: calGroupShape(index, count))
+    }
+}
+
+/// Termin bearbeiten oder planen (Entwurf -> aktiv), wie Android.
+/// Änderungen werden erst mit „Speichern“ bzw. „Planen“ übernommen. Abbrechen verwirft sie.
+private struct CalEventSheet: View {
+    let event: Event
+    let planning: Bool
+    let calendarNames: [String]
+
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+
+    private let originalStart: Date?
+    private let wasActive: Bool
+
+    @State private var title: String
+    @State private var draft: Bool
+    @State private var start: Date
+    @State private var end: Date
+    @State private var allDay: Bool
+    @State private var location: String
+    @State private var link: String
+    @State private var calendarName: String
+    @State private var subStatus: EventSubStatus?
+    @State private var note: String
+    @State private var focused: Bool
+    @State private var confirmDelete = false
+
+    init(event: Event, planning: Bool, calendarNames: [String]) {
+        self.event = event
+        self.planning = planning
+        self.calendarNames = calendarNames
+        self.originalStart = event.start
+        self.wasActive = event.status == .active
+        let s = event.start ?? (planning ? calTomorrowNine() : Date.now.addingTimeInterval(3600))
+        _title = State(initialValue: event.title)
+        _draft = State(initialValue: event.status == .draft && !planning)
+        _start = State(initialValue: s)
+        _end = State(initialValue: event.end ?? s.addingTimeInterval(3600))
+        _allDay = State(initialValue: event.allDay)
+        _location = State(initialValue: event.location)
+        _link = State(initialValue: event.link)
+        _calendarName = State(initialValue: event.calendarName)
+        _subStatus = State(initialValue: event.subStatus)
+        _note = State(initialValue: event.note)
+        _focused = State(initialValue: event.focused)
+    }
+
+    private var headline: String {
+        planning ? "Termin planen" : "Termin bearbeiten"
+    }
+
+    private var calendarOptions: [String] {
+        calendarNames.contains(calendarName) ? calendarNames : [calendarName] + calendarNames
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let data = event.imageData, let image = UIImage(data: data) {
+                    Section {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(height: 200)
+                            .clipShape(.rect(cornerRadius: 24))
+                            .accessibilityLabel("Bild zum Termin")
+                    }
+                }
+
+                Section {
+                    TextField("Was steht an?", text: $title)
+                    if !planning {
+                        Toggle("Noch ohne feste Zeit", isOn: $draft)
+                    }
+                }
+
+                if !draft {
+                    Section {
+                        Toggle("Ganztägig", isOn: $allDay)
+                        DatePicker(allDay ? "Datum" : "Beginn", selection: $start,
+                                   displayedComponents: allDay ? DatePickerComponents.date : [.date, .hourAndMinute])
+                        if !allDay {
+                            DatePicker("Ende", selection: $end, in: start..., displayedComponents: .hourAndMinute)
+                        }
+                    }
+                    .onChange(of: start) { old, new in
+                        // Verlegen: Abstand beibehalten, bestehender aktiver Termin wird „Verschoben“ (wie Android).
+                        let length = max(end.timeIntervalSince(old), 3600)
+                        end = new.addingTimeInterval(length)
+                        if wasActive, subStatus == nil, let original = originalStart, new != original {
+                            subStatus = .postponed
+                        }
+                    }
+                }
+
+                Section {
+                    TextField("Ort", text: $location)
+                    TextField("Link, z. B. Meeting-Link", text: $link)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Picker("Kalender", selection: $calendarName) {
+                        ForEach(calendarOptions, id: \.self) { Text($0).tag($0) }
+                    }
+                }
+
+                if !draft && (wasActive || planning) {
+                    Section("Stand") {
+                        Picker("Stand", selection: $subStatus) {
+                            Text("Fest").tag(EventSubStatus?.none)
+                            ForEach([EventSubStatus.tentative, .postponed, .cancelled], id: \.self) { s in
+                                Text(s.label).tag(s as EventSubStatus?)
+                            }
+                        }
+                    }
+                }
+
+                Section {
+                    TextField("Notiz", text: $note, axis: .vertical)
+                        .lineLimit(2...6)
+                    Toggle(isOn: $focused) {
+                        Label("Im Fokus", systemImage: "scope")
+                    }
+                }
+
+                if !planning {
+                    Section {
+                        Button("Termin löschen", role: .destructive) { confirmDelete = true }
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.bg)
+            .navigationTitle(headline)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(planning ? "Planen" : "Speichern") { save() }
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .confirmationDialog("Termin löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Löschen", role: .destructive) {
+                    context.delete(event)
+                    dismiss()
+                }
+            } message: {
+                Text("„\(event.title)“ wird endgültig entfernt.")
+            }
+        }
+        .presentationDetents([.large])
+    }
+
+    private func save() {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        event.title = t
+        event.status = draft ? .draft : .active
+        event.start = draft ? nil : (allDay ? calDE.startOfDay(for: start) : start)
+        event.end = (draft || allDay) ? nil : (end > start ? end : start.addingTimeInterval(3600))
+        event.allDay = allDay && !draft
+        event.location = location.trimmingCharacters(in: .whitespacesAndNewlines)
+        event.link = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        event.calendarName = calendarName
+        event.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        event.subStatus = draft ? nil : subStatus
+        event.focused = focused
+        dismiss()
+    }
+}
