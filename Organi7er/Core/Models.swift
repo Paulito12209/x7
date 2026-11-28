@@ -15,7 +15,8 @@ enum EntryType: String, CaseIterable, Identifiable {
     var label: String { switch self { case .event: "Termin"; case .task: "Aufgabe"; case .note: "Notiz" } }
     var placeholder: String { "Neue" + (self == .event ? "r Termin …" : self == .task ? " Aufgabe …" : " Notiz …") }
     var icon: String { switch self { case .event: "calendar"; case .task: "checkmark.circle"; case .note: "note.text" } }
-    var color: Color { switch self { case .event: Theme.navyLight; case .task: Theme.blue; case .note: Theme.yellow } }
+    /// Typfarbe als Icon/Text auf bg/surface (≥ 3 : 1 in beiden Modi).
+    var ink: Color { switch self { case .event: Theme.iconEvent; case .task: Theme.textAccent; case .note: Theme.iconNote } }
 }
 
 @Model final class CalendarEntity {

@@ -51,7 +51,7 @@ struct BrainstormSaveSheet: View {
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
             .listRowBackground(Theme.surface)
-            .tint(Theme.blue)
+            .tint(Theme.tint)
             .task {
                 let name = userName.trimmingCharacters(in: .whitespacesAndNewlines)
                 summary = await BrainstormSummary.generate(from: turns, userName: name.isEmpty ? nil : name)

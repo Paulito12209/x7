@@ -27,9 +27,9 @@ private func calGroupShape(_ index: Int, _ count: Int) -> UnevenRoundedRectangle
 
 private func calSubColor(_ s: EventSubStatus) -> Color {
     switch s {
-    case .tentative: Theme.yellowInk
+    case .tentative: Theme.textNote
     case .postponed: Theme.textSoft
-    case .cancelled: Theme.red
+    case .cancelled: Theme.textDanger
     }
 }
 
@@ -140,8 +140,7 @@ struct CalendarScreen: View {
     /// Kalenderfarbe aus SwiftData (Hex), sonst Standardfarbe.
     private func color(_ name: String) -> Color {
         if let hex = calendarEntities.first(where: { $0.name == name })?.colorHex {
-            let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
-            if let value = UInt32(digits, radix: 16) { return Color(hex: value) }
+            return Theme.userColor(hex: hex)
         }
         return Theme.calendarColor(name)
     }
@@ -174,6 +173,7 @@ struct CalendarScreen: View {
                 .datePickerStyle(.graphical)
                 .labelsHidden()
                 .environment(\.locale, Locale(identifier: "de_DE"))
+                .tint(Theme.tint)
                 .padding(.horizontal)
                 .navigationTitle("Monat wählen")
                 .navigationBarTitleDisplayMode(.inline)
@@ -320,11 +320,11 @@ private struct CalDayCell: View {
                 .font(.caption2)
                 .foregroundStyle(Theme.textSoft)
             ZStack {
-                if selected { Circle().fill(Theme.primary) }
-                if isToday && !selected { Circle().strokeBorder(Theme.blue, lineWidth: 2) }
+                if selected { Circle().fill(Theme.fillAccent) }
+                if isToday && !selected { Circle().strokeBorder(Theme.textAccent, lineWidth: 2) }
                 Text("\(calendar.component(.day, from: day))")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(selected ? Theme.onAccent : Theme.text)
+                    .foregroundStyle(selected ? Theme.onFillAccent : Theme.text)
             }
             .frame(width: 40, height: 40)
             HStack(spacing: 3) {
@@ -347,10 +347,10 @@ private struct CalNowLine: View {
         HStack(spacing: 8) {
             Text(date.timeText)
                 .font(.caption.bold())
-                .foregroundStyle(Theme.yellowInk)
+                .foregroundStyle(Theme.textNote)
                 .frame(width: 44, alignment: .trailing)
-            Circle().fill(Theme.yellow).frame(width: 8, height: 8)
-            Rectangle().fill(Theme.yellow).frame(height: 1.5)
+            Circle().fill(Theme.iconNote).frame(width: 8, height: 8)
+            Rectangle().fill(Theme.iconNote).frame(height: 1.5)
         }
         .padding(.vertical, 4)
     }
@@ -363,10 +363,7 @@ private struct CalTag: View {
     var body: some View {
         Text(text)
             .font(.caption2.weight(.semibold))
-            .foregroundStyle(color)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(color.opacity(0.15), in: Capsule())
+            .tokenTag(color)
     }
 }
 
@@ -412,6 +409,7 @@ private struct CalEventRow: View {
                 RoundedRectangle(cornerRadius: 2)
                     .fill(color)
                     .frame(width: 4)
+                    .opacity(isCancelled ? 0.4 : 1)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(event.title)
                         .font(.body.weight(.semibold))
@@ -429,7 +427,7 @@ private struct CalEventRow: View {
                             CalTag(text: sub.label, color: calSubColor(sub))
                         }
                         if event.isBirthday {
-                            CalTag(text: "Geburtstag", color: Theme.yellowInk)
+                            CalTag(text: "Geburtstag", color: Theme.textNote)
                         }
                     }
                 }
@@ -442,7 +440,7 @@ private struct CalEventRow: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: onOpen)
         }
-        .opacity(isCancelled ? 0.5 : 1)
+        // Abgesagt: Titel in textSoft (s. o.), Balken blass. Kein Abdimmen der ganzen Zeile, sonst fällt der Kontrast unter 4,5 : 1.
     }
 }
 
@@ -471,7 +469,7 @@ private struct CalDraftRow: View {
             Button("Planen", action: onPlan)
                 .font(.subheadline.weight(.semibold))
                 .buttonStyle(.borderedProminent)
-                .tint(Theme.primary)
+                .tint(Theme.tintProminent)
                 .controlSize(.small)
         }
         .padding(.horizontal, 16)
@@ -613,6 +611,7 @@ private struct CalEventSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
+            .tint(Theme.tint)
             .navigationTitle(headline)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

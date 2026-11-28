@@ -83,6 +83,7 @@ struct VoiceSettingsScreen: View {
                         Label(speaking ? "Stopp" : "Vorhören", systemImage: speaking ? "stop.fill" : "play.fill")
                     }
                     .buttonStyle(.bordered)
+                    .tint(Theme.textAccent) // Schrift auf 15-%-Fläche ≥ 4,5 : 1
                 }
             }
 
@@ -106,7 +107,7 @@ struct VoiceSettingsScreen: View {
                 } label: {
                     optionLabel(title: "Automatisch", detail: "Deutsch, Standard von iOS", selected: voiceID.isEmpty)
                 }
-                .foregroundStyle(.primary)
+                .foregroundStyle(Theme.text)
 
                 ForEach(filtered) { voice in
                     Button {
@@ -114,7 +115,7 @@ struct VoiceSettingsScreen: View {
                     } label: {
                         optionLabel(title: voice.name, detail: voiceDetail(voice), selected: voiceID == voice.id)
                     }
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Theme.text)
                 }
 
                 if filtered.isEmpty {
@@ -138,7 +139,7 @@ struct VoiceSettingsScreen: View {
         .scrollContentBackground(.hidden)
         .background(Theme.bg)
         .listRowBackground(Theme.surface)
-        .tint(Theme.blue)
+        .tint(Theme.tint)
         .navigationTitle("Stimme & Assistent")
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear { if speaking { stop() } }
@@ -158,7 +159,7 @@ struct VoiceSettingsScreen: View {
             }
             Spacer()
             if selected {
-                Image(systemName: "checkmark").foregroundStyle(Theme.blue)
+                Image(systemName: "checkmark").foregroundStyle(Theme.textAccent)
             }
         }
     }

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Die „7“ aus Kugeln und Stegen (108er-Raster, identisch zum Android-Icon).
 struct SevenMark: View {
-    var color: Color = .white
+    var color: Color = Theme.text
     private static let dots: [CGPoint] = [
         .init(x: 41.11, y: 29.58), .init(x: 53.89, y: 29.58), .init(x: 66.84, y: 29.58),
         .init(x: 62.97, y: 41.84), .init(x: 59.4, y: 54),
@@ -33,9 +33,9 @@ enum LogoAnchor { nonisolated(unsafe) static var rect: CGRect = .zero }
 struct LogoTile: View {
     var body: some View {
         // Kontrast-Umkehr: im Hellmodus dunkle Kachel mit heller „7“, im Dunkelmodus weiße Kachel mit dunkler „7“.
-        SevenMark(color: Theme.bg).padding(6)
+        SevenMark(color: Theme.onFillInverse).padding(6)
             .frame(width: 42, height: 42)
-            .background(Theme.text, in: .rect(cornerRadius: 12.6))
+            .background(Theme.fillInverse, in: .rect(cornerRadius: 12.6))
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { LogoAnchor.rect = $0 }
             .accessibilityLabel("X7")
     }

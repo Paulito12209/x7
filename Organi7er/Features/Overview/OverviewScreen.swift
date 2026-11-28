@@ -277,16 +277,6 @@ private let ovCal: Calendar = {
     return c
 }()
 
-/// Farben, die nur hier vorkommen (Verläufe der Punktlandschaft und der silbernen Tageskarte).
-private enum OvColor {
-    static let heroTop = Color(hex: 0x000000)
-    static let heroMid = Color(hex: 0x09090B)
-    static let heroBottom = Color(hex: 0x121316)
-    static let silverTop = Color(hex: 0xF7F8F9)
-    static let silverMid = Color(hex: 0xE9EBEE)
-    static let silverBottom = Color(hex: 0xDCDFE3)
-    static let onSilver = Color(hex: 0x0A0A0B)
-}
 
 private func ovMonday(of d: Date) -> Date {
     ovCal.dateInterval(of: .weekOfYear, for: d)?.start ?? ovCal.startOfDay(for: d)
@@ -430,8 +420,13 @@ private func ovDotRows(width w: CGFloat, height h: CGFloat, horizon: CGFloat) ->
     return rows
 }
 
+/// Punktlandschaft: dunkel = schwarzer Grund mit weißen Punkten, hell = heller Grund mit dunklen Punkten.
 private struct OvHeroBackdrop: View {
+    /// Abhängigkeit vom Modus, damit der Canvas beim Umschalten neu zeichnet.
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
+        let dotStrength = scheme == .dark ? 1.0 : 0.7
         Canvas { ctx, size in
             let w = size.width
             let h = size.height
@@ -439,21 +434,21 @@ private struct OvHeroBackdrop: View {
             let full = Path(CGRect(origin: .zero, size: size))
             ctx.fill(full, with: .linearGradient(
                 Gradient(stops: [
-                    .init(color: OvColor.heroTop, location: 0),
-                    .init(color: OvColor.heroMid, location: 0.45),
-                    .init(color: OvColor.heroBottom, location: 1),
+                    .init(color: Theme.heroTop, location: 0),
+                    .init(color: Theme.heroMid, location: 0.45),
+                    .init(color: Theme.heroBottom, location: 1),
                 ]),
                 startPoint: .zero,
                 endPoint: CGPoint(x: 0, y: h)
             ))
             ctx.fill(full, with: .radialGradient(
-                Gradient(colors: [Color.white.opacity(0.05), Color.clear]),
+                Gradient(colors: [Theme.decoLight.opacity(0.05), Color.clear]),
                 center: CGPoint(x: w * 0.2, y: h * 0.3),
                 startRadius: 0,
                 endRadius: w * 0.9
             ))
             ctx.fill(full, with: .radialGradient(
-                Gradient(colors: [Color.white.opacity(0.06), Color.clear]),
+                Gradient(colors: [Theme.decoLight.opacity(0.06), Color.clear]),
                 center: CGPoint(x: w * 0.5, y: horizon),
                 startRadius: 0,
                 endRadius: w * 0.65
@@ -464,7 +459,7 @@ private struct OvHeroBackdrop: View {
                 for p in row.points {
                     dots.addEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: row.size, height: row.size))
                 }
-                ctx.fill(dots, with: .color(Color.white.opacity(row.alpha)))
+                ctx.fill(dots, with: .color(Theme.heroDot.opacity(row.alpha * dotStrength)))
             }
         }
     }
@@ -553,10 +548,10 @@ private struct OvDayTile: View {
         .clipShape(shape)
         .overlay {
             if !active {
-                shape.stroke(Color.white.opacity(0.07), lineWidth: 1)
+                shape.stroke(Theme.hairlineSoft, lineWidth: 1)
             }
         }
-        .shadow(color: .black.opacity(active ? 0.45 : 0.25), radius: active ? 16 : 6, y: active ? 8 : 2)
+        .shadow(color: Theme.shadow.opacity(active ? 1 : 0.55), radius: active ? 16 : 6, y: active ? 8 : 2)
         .contentShape(shape)
     }
 
@@ -568,39 +563,32 @@ private struct OvDayTile: View {
                     .overlay { Image(uiImage: photo).resizable().scaledToFill() }
                     .overlay {
                         LinearGradient(stops: [
-                            .init(color: .black.opacity(0.38), location: 0),
-                            .init(color: .black.opacity(0.06), location: 0.32),
-                            .init(color: .black.opacity(0.10), location: 0.55),
-                            .init(color: .black.opacity(0.62), location: 1),
+                            .init(color: Theme.mediaScrim.opacity(0.38), location: 0),
+                            .init(color: Theme.mediaScrim.opacity(0.06), location: 0.32),
+                            .init(color: Theme.mediaScrim.opacity(0.10), location: 0.55),
+                            .init(color: Theme.mediaScrim.opacity(0.62), location: 1),
                         ], startPoint: .top, endPoint: .bottom)
                     }
                     .overlay {
-                        shape.stroke(Color.white.opacity(0.35), lineWidth: 14).blur(radius: 7)
+                        shape.stroke(Theme.onMedia.opacity(0.35), lineWidth: 14).blur(radius: 7)
                     }
             } else {
-                // Mattes Silber mit Glanz oben (Dunkelmodus der Vorlage).
+                // Dunkel: mattes Silber mit Glanz oben (Vorlage). Hell: Graphit (Kontrast zum hellen Kopf).
                 LinearGradient(stops: [
-                    .init(color: OvColor.silverTop, location: 0),
-                    .init(color: OvColor.silverMid, location: 0.55),
-                    .init(color: OvColor.silverBottom, location: 1),
+                    .init(color: Theme.heroTileTop, location: 0),
+                    .init(color: Theme.heroTileMid, location: 0.55),
+                    .init(color: Theme.heroTileBottom, location: 1),
                 ], startPoint: .top, endPoint: .bottom)
                 .overlay {
-                    LinearGradient(colors: [Color.white.opacity(0.6), Color.white.opacity(0)], startPoint: .top, endPoint: .center)
+                    LinearGradient(colors: [Theme.heroTileGloss, Theme.heroTileGloss.opacity(0)], startPoint: .top, endPoint: .center)
                 }
             }
         } else {
             Theme.surface
-                .overlay { Color.white.opacity(0.018 * Double(6 - min(depth, 6))) }
+                .overlay { Theme.decoLight.opacity(0.018 * Double(6 - min(depth, 6))) }
                 .overlay {
                     if day.birthday {
-                        LinearGradient(colors: [
-                            Color(hex: 0xB0303A).opacity(0.26),
-                            Color(hex: 0xB36A1F).opacity(0.26),
-                            Color(hex: 0x9A9A22).opacity(0.26),
-                            Color(hex: 0x2F8F4E).opacity(0.26),
-                            Color(hex: 0x2A6FB0).opacity(0.26),
-                            Color(hex: 0x6A3FB0).opacity(0.26),
-                        ], startPoint: .top, endPoint: .bottom)
+                        LinearGradient(colors: Theme.decoBirthday.map { $0.opacity(0.26) }, startPoint: .top, endPoint: .bottom)
                     }
                 }
         }
@@ -612,7 +600,7 @@ private struct OvBigTileContent: View {
 
     var body: some View {
         let light = day.photo != nil
-        let ink: Color = light ? .white : OvColor.onSilver
+        let ink: Color = light ? Theme.onMedia : Theme.onHeroTile
         let soft = ink.opacity(light ? 0.75 : 0.6)
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
@@ -703,7 +691,7 @@ private struct OvSmallTileContent: View {
                 .padding(.top, 4)
             if day.isToday {
                 Circle()
-                    .fill(Theme.yellow)
+                    .fill(Theme.iconNote)
                     .frame(width: 4, height: 4)
                     .padding(.top, 3)
             }
@@ -770,8 +758,8 @@ private struct OvWeekPicker: View {
         let f = min(32 / max(width, 1), 0.45)
         return LinearGradient(stops: [
             .init(color: .clear, location: 0),
-            .init(color: .black, location: f),
-            .init(color: .black, location: 1 - f),
+            .init(color: .black, location: f), // color-check: ok (Maske)
+            .init(color: .black, location: 1 - f), // color-check: ok (Maske)
             .init(color: .clear, location: 1),
         ], startPoint: .leading, endPoint: .trailing)
     }
@@ -833,16 +821,16 @@ private struct OvFocusCard: View {
                 .overlay { Image(uiImage: photo).resizable().scaledToFill() }
                 .overlay {
                     LinearGradient(stops: [
-                        .init(color: .black.opacity(0.38), location: 0),
-                        .init(color: .black.opacity(0.06), location: 0.32),
-                        .init(color: .black.opacity(0.10), location: 0.55),
-                        .init(color: .black.opacity(0.62), location: 1),
+                        .init(color: Theme.mediaScrim.opacity(0.38), location: 0),
+                        .init(color: Theme.mediaScrim.opacity(0.06), location: 0.32),
+                        .init(color: Theme.mediaScrim.opacity(0.10), location: 0.55),
+                        .init(color: Theme.mediaScrim.opacity(0.62), location: 1),
                     ], startPoint: .top, endPoint: .bottom)
                 }
-                .overlay { text(ink: .white, soft: .white.opacity(0.8)) }
+                .overlay { text(ink: Theme.onMedia, soft: Theme.onMedia.opacity(0.8)) }
                 .frame(width: 199, height: 112)
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .shadow(color: .black.opacity(0.4), radius: 12, y: 6)
+                .shadow(color: Theme.shadow, radius: 12, y: 6)
         } else {
             text(ink: Theme.text, soft: Theme.textSoft)
                 .frame(width: 148, height: 112, alignment: .topLeading)
@@ -912,7 +900,7 @@ private struct OvFeedRow: View {
                 .font(.system(size: 17))
                 .foregroundStyle(Theme.text)
                 .frame(width: 34, height: 34)
-                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .background(Theme.fillMuted, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.title)
                     .font(.body.weight(.medium))

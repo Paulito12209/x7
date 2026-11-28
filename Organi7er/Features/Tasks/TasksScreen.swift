@@ -26,8 +26,8 @@ private func tskGroupShape(_ index: Int, _ count: Int) -> UnevenRoundedRectangle
 
 private func tskSubColor(_ s: TaskSubStatus) -> Color {
     switch s {
-    case .inProgress: Theme.blue
-    case .blocked: Theme.red
+    case .inProgress: Theme.textAccent
+    case .blocked: Theme.textDanger
     case .postponed: Theme.textSoft
     }
 }
@@ -52,7 +52,7 @@ private func tskOverline(_ text: String, danger: Bool = false) -> some View {
         .font(.caption.weight(.semibold))
         .textCase(.uppercase)
         .tracking(0.8)
-        .foregroundStyle(danger ? Theme.red : Theme.textSoft)
+        .foregroundStyle(danger ? Theme.textDanger : Theme.textSoft)
         .padding(.leading, 4)
 }
 
@@ -170,7 +170,7 @@ struct TasksScreen: View {
                     lastDone = nil
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.yellowInk)
+                .foregroundStyle(Theme.textNote)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -280,7 +280,7 @@ struct TasksScreen: View {
                         withAnimation(.snappy) { showOlderDone.toggle() }
                     }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.blue)
+                    .foregroundStyle(Theme.textAccent)
                     .buttonStyle(.plain)
                     .padding(.leading, 4)
                     if showOlderDone { doneRows(older) }
@@ -317,10 +317,7 @@ private struct TskTag: View {
     var body: some View {
         Text(text)
             .font(.caption2.weight(.semibold))
-            .foregroundStyle(color)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(color.opacity(0.15), in: Capsule())
+            .tokenTag(color)
     }
 }
 
@@ -373,7 +370,7 @@ private struct TskRow: View {
                     if !meta.isEmpty {
                         Text(meta)
                             .font(.subheadline)
-                            .foregroundStyle(isOverdue ? Theme.red : Theme.textMuted)
+                            .foregroundStyle(isOverdue ? Theme.textDanger : Theme.textMuted)
                             .lineLimit(1)
                     }
                 }
@@ -381,7 +378,7 @@ private struct TskRow: View {
                 if let sub = task.subStatus {
                     TskTag(text: sub.label, color: tskSubColor(sub))
                 } else if task.priority == .high {
-                    Circle().fill(Theme.yellow).frame(width: 8, height: 8)
+                    Circle().fill(Theme.iconNote).frame(width: 8, height: 8)
                 }
             }
             .contentShape(Rectangle())
@@ -418,7 +415,7 @@ private struct TskDraftRow: View {
             Button("Planen", action: onPlan)
                 .font(.subheadline.weight(.semibold))
                 .buttonStyle(.borderedProminent)
-                .tint(Theme.primary)
+                .tint(Theme.tintProminent)
                 .controlSize(.small)
         }
         .padding(.horizontal, 16)
@@ -448,7 +445,7 @@ private struct TskDoneRow: View {
             Button(action: onReopen) {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.title2)
-                    .foregroundStyle(Theme.green)
+                    .foregroundStyle(Theme.textSuccess)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Wieder öffnen")
@@ -560,6 +557,7 @@ private struct TskSheet: View {
                                 ForEach(suggestions, id: \.self) { name in
                                     Button(name) { listName = name }
                                         .buttonStyle(.bordered)
+                                        .tint(Theme.textAccent) // Schrift auf 15-%-Fläche ≥ 4,5 : 1
                                         .controlSize(.small)
                                 }
                             }
@@ -594,6 +592,7 @@ private struct TskSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
+            .tint(Theme.tint)
             .navigationTitle(headline)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

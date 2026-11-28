@@ -26,7 +26,7 @@ struct VoicePersonalScreen: View {
         .scrollContentBackground(.hidden)
         .background(Theme.bg)
         .listRowBackground(Theme.surface)
-        .tint(Theme.blue)
+        .tint(Theme.tint)
         .navigationTitle("Persönlich")
         .navigationBarTitleDisplayMode(.inline)
     }

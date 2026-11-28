@@ -5,10 +5,7 @@ import SwiftUI
 struct VoiceOrb: View {
     var state: VoiceState
 
-    private let palette: [Color] = [
-        Color(hex: 0xFF4FA3), Color(hex: 0x8B5CF6), Color(hex: 0x3B82F6),
-        Color(hex: 0xFF9F1C), Color(hex: 0x22C55E), Color(hex: 0xFF4FA3)
-    ]
+    private let palette: [Color] = Theme.decoRainbow
 
     var body: some View {
         TimelineView(.animation) { context in

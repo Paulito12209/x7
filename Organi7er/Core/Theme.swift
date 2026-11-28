@@ -1,73 +1,259 @@
 import SwiftUI
 import UIKit
 
-/// Semantische Farben. In Screens nur diese Namen verwenden, keine Hex-Werte.
-///
-/// Jede Farbe hat einen hellen und einen dunklen Wert. Sie wird zur Laufzeit über
-/// `UIColor { traits in … }` aufgelöst, folgt also live dem Erscheinungsbild
-/// (Einstellung in X7 oder iPhone-Modus bei „System“).
+// ═══════════════════════════════════════════════════════════════════════════════
+// REGELN FÜR FARBEN (Hell- und Dunkelmodus) – bitte vor jeder UI-Änderung lesen
+//
+// 1. In Screens keine Hex-Werte, kein `.white`, `.black`, `Color.primary`, `.secondary`.
+//    Nur Tokens aus `Theme` verwenden. (Ausnahme: `#Preview`.)
+// 2. Fläche + Schrift immer paarweise:
+//      Fläche `fillX` / `surface` / `bg`  →  Schrift/Icon darauf `onFillX` / `onSurface` / `text…`.
+//    Am einfachsten mit `.tokenFill(.accent, in: Capsule())` (setzt beides zusammen).
+//    Nie z. B. `onFillAccent` (Weiß) auf `surface` oder auf Liquid Glass legen –
+//    Glas wird im Hellmodus hell. Schrift auf Glas = `text…`-Tokens.
+// 3. `text…`-Tokens sind für Schrift direkt auf `bg`, `surface`, `fillMuted` oder Glas.
+// 4. Neue Farbe = Hell- UND Dunkelwert über `Color(light:dark:)` + Kontrast nachrechnen:
+//    Text ≥ 4,5 : 1, reine Icons / große Schrift ≥ 3 : 1 (WCAG). Wert hier mit Ergebnis kommentieren.
+// 5. Keine aufgelösten Farben cachen (`Color.resolve`, `UIColor.cgColor` in `static let`):
+//    Tokens bleiben dynamisch, damit der Modus live wechselt.
+// 6. Jede neue `.sheet`/`.fullScreenCover`/`.popover`-Wurzel bekommt `.appAppearance()`.
+// Prüfen: `scripts/check-colors.sh`
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/// Semantische Farben. Kontrastwerte in Klammern: hell / dunkel, gegen die genannte Fläche.
 enum Theme {
-    // Marken- und Akzentfarben. Blau und Primary sind im Hellmodus dunkler,
-    // damit weiße Schrift darauf ≥ 4,5:1 erreicht.
-    static let navy = Color(hex: 0x061B3A)
-    static let navyLight = Color(hex: 0x3A5A8F)
-    static let blue = Color(light: 0x1D4ED8, dark: 0x3B82F6)
-    static let primary = Color(light: 0x1E40AF, dark: 0x2563EB)
-    /// Notiz-Gelb. Im Dunkelmodus 30 % abgedunkelt (0xFFD500 × 0,7), damit es nicht blendet.
-    static let yellow = Color(light: 0xFFD500, dark: 0xB39500)
-    /// Gelb als Text oder Icon auf hellem Grund (Kontrast auf Weiß ≥ 4,5:1). Im Dunkelmodus = Notiz-Gelb.
-    static let yellowInk = Color(light: 0x8A6D00, dark: 0xB39500)
-    /// Schrift auf Gelb: Navy in beiden Modi.
-    static let onYellow = navy
-    /// Schrift auf farbigen Flächen (Buttons, Pillen, Chips): immer Weiß.
-    static let onAccent = Color.white
+    // MARK: Hintergründe
 
     static let bg = Color(light: 0xF5F6F8, dark: 0x0B0B0C)
+    /// Karten, Zeilen. Schrift darauf: `onSurface` bzw. `text…`.
     static let surface = Color(light: 0xFFFFFF, dark: 0x141416)
-    static let text = Color(light: 0x0B1220, dark: 0xF4F7FB)
-    static let textMuted = Color(light: 0x3B475A, dark: 0xB3C2DB)
-    static let textSoft = Color(light: 0x5B6878, dark: 0x8399BE)
-    static let border = Color(light: 0xD5DCE6, dark: 0x1A3665)
-    static let green = Color(light: 0x15803D, dark: 0x22C55E)
-    static let red = Color(light: 0xDC2626, dark: 0xEF4444)
 
+    // MARK: Text direkt auf bg / surface / fillMuted / Glas
+
+    static let text = Color(light: 0x0B1220, dark: 0xF4F7FB)        // 17,3 / 18,3 auf bg
+    static let textMuted = Color(light: 0x3B475A, dark: 0xB3C2DB)   // 8,7 / 10,2
+    static let textSoft = Color(light: 0x5B6878, dark: 0x8399BE)    // 5,3 / 6,4 (auf fillMuted 4,7 / 5,1)
+    /// Blau als Schrift/Link/Icon (auf Tag-Fläche 15 %: 5,3 / 5,7).
+    static let textAccent = Color(light: 0x1D4ED8, dark: 0x60A5FA)  // 6,2 / 7,7
+    /// Notiz-Gelb als Schrift (Tag, „Rückgängig“, Jetzt-Zeit). Dunkel = Notiz-Gelb.
+    static let textNote = Color(light: 0x7A5F00, dark: 0xB39500)    // 5,6 / 6,8 (Tag: 4,9 / 5,1)
+    static let textDanger = Color(light: 0xB91C1C, dark: 0xF87171)  // 6,0 / 7,1 (Tag: 5,0 / 5,4)
+    static let textSuccess = Color(light: 0x15803D, dark: 0x22C55E) // 4,6 / 8,6
+
+    // MARK: Icons / Grafik (≥ 3 : 1)
+
+    /// Notiz-Gelb für Punkte, Linien, Flaggen auf hellem Grund.
+    static let iconNote = Color(light: 0x9A7B00, dark: 0xB39500)    // 3,7 / 6,8
+    /// Termin-Blau (Navy) als Icon.
+    static let iconEvent = Color(light: 0x3A5A8F, dark: 0x7C9BD6)   // 6,4 / 7,0
+
+    // MARK: Flächen + zugehörige Schrift (immer paarweise verwenden)
+
+    static let onSurface = text
+
+    /// Neutrale Chips, Icon-Kacheln, Segment-Untergründe.
+    static let fillMuted = Color(light: 0xE6E9EE, dark: 0x26282D)
+    static let onFillMuted = text                                   // 15,4 / 13,7
+
+    /// Blau gefüllt (Auswahl, Planen, AM/PM aktiv, Fertig-Haken, Aufgaben).
+    /// Dunkel 2563EB statt 3B82F6, damit Weiß ≥ 4,5 : 1 erreicht.
+    static let fillAccent = Color(light: 0x1D4ED8, dark: 0x2563EB)
+    static let onFillAccent = Color.white                           // 6,7 / 5,2
+
+    /// Notiz-Gelb gefüllt. Dunkel 30 % dunkler (0xFFD500 × 0,7).
+    static let fillNote = Color(light: 0xFFD500, dark: 0xB39500)
+    static let onFillNote = Color(hex: 0x061B3A)                    // 12,1 / 5,9
+
+    /// Termine (Navy-Blau, Reiterfarbe).
+    static let fillEvent = Color(hex: 0x3F63A8)
+    static let onFillEvent = Color.white                            // 5,9
+
+    /// Notizen-Reiter (Gold). Weiß wäre nur 3,0 : 1, daher Navy.
+    static let fillGold = Color(hex: 0xB8901F)
+    static let onFillGold = Color(hex: 0x061B3A)                    // 5,8
+
+    /// Übersicht-Reiter (Dunkel-Silber).
+    static let fillSilver = Color(hex: 0x4B5159)
+    static let onFillSilver = Color.white                           // 8,0
+
+    /// Umgekehrt zum Modus (Logo-Kachel): hell = dunkle Kachel, dunkel = helle Kachel.
+    static let fillInverse = text
+    static let onFillInverse = bg                                   // 17,3 / 18,3
+
+    // MARK: Notizpapier (Detailansicht)
+
+    static let paper = Color(light: 0xFBF8EF, dark: 0x1A1814)
+    static let onPaper = Color(light: 0x061B3A, dark: 0xF1EBDD)     // 16,1 / 14,9
+    static let onPaperMuted = Color(light: 0x4A5568, dark: 0xB8AE98) // 7,1 / 8,1
+    static let paperLine = Color(light: 0xE3DAC2, dark: 0x3A3428)
+
+    // MARK: Übersicht-Kopf (Punktlandschaft + große Tageskarte)
+
+    static let heroTop = Color(light: 0xF3F5F8, dark: 0x000000)
+    static let heroMid = Color(light: 0xEBEEF2, dark: 0x09090B)
+    static let heroBottom = Color(light: 0xE4E8ED, dark: 0x121316)  // textSoft darauf 4,6 / 6,4
+    static let heroDot = Color(light: 0x0B1220, dark: 0xFFFFFF)
+    /// Große Tageskarte ohne Bild: hell = Graphit, dunkel = mattes Silber.
+    static let heroTileTop = Color(light: 0x2E333B, dark: 0xF7F8F9)
+    static let heroTileMid = Color(light: 0x1F2329, dark: 0xE9EBEE)
+    static let heroTileBottom = Color(light: 0x16181C, dark: 0xDCDFE3)
+    static let heroTileGloss = Color(light: 0xFFFFFF, dark: 0xFFFFFF, lightAlpha: 0.10, darkAlpha: 0.6)
+    static let onHeroTile = Color(light: 0xF4F7FB, dark: 0x0A0A0B)  // 15,4 / 14,8 (60 %: 5,6 / 4,8)
+
+    // MARK: Edge Picker (Rail)
+
+    /// Abdeckung unter den Icons (Deckkraft setzt der Picker je Zustand).
+    static let railScrim = Color(light: 0xFFFFFF, dark: 0x000000)
+    static let onRail = Color(light: 0x0B1220, dark: 0xFFFFFF)       // ≥ 8,6 / ≥ 9,2 auf allen Reiterfarben
+    static let onRailInactive = Color(light: 0x0B1220, dark: 0xFFFFFF, lightAlpha: 0.6, darkAlpha: 0.6) // ≥ 3,6 / ≥ 4,5
+
+    // MARK: Fotos / Medien (bewusst in beiden Modi gleich)
+
+    /// Verlauf/Abdunklung über Fotos, Bildbetrachter-Hintergrund.
+    static let mediaScrim = Color.black
+    /// Schrift/Icons auf abgedunkelten Fotos und auf `mediaScrim`.
+    static let onMedia = Color.white
+    /// Platzhalter für den Profilkreis ohne Bild (auf dem dunklen Riffelglas).
+    static let mediaAvatar = Color(hex: 0x2A2A2F)
+    static let mediaFlutedColors = [Color(hex: 0x3A3A40), Color(hex: 0x8E8E96), Color(hex: 0x1A1A1E)]
+
+    // MARK: Linien, Schatten, Abdunklung
+
+    static let border = Color(light: 0xD5DCE6, dark: 0x1A3665)
+    /// Feine Trennlinien und Konturen.
+    static let hairline = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.12, darkAlpha: 0.12)
+    /// Leichte Konturen um gestapelte Karten.
+    static let hairlineSoft = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.06, darkAlpha: 0.07)
+    static let shadow = Color(light: 0x000000, dark: 0x000000, lightAlpha: 0.18, darkAlpha: 0.4)
+    /// Backdrop hinter dem offenen Composer: hell = heller Schleier (Glas bleibt hell und lesbar), dunkel = Abdunklung.
+    static let scrim = Color(light: 0xF5F6F8, dark: 0x000000, lightAlpha: 0.72, darkAlpha: 0.60)
+
+    /// Grau der iOS-Tastatur (Datum-Panel an Tastaturstelle).
+    static let keyboardGray = Color(light: 0xD1D5DB, dark: 0x1E1E20)
+
+    // MARK: Systemsteuerelemente
+
+    /// `.tint` für Toggle, DatePicker, Form-Buttons. Kompromiss wie Apples systemBlue
+    /// (Schrift 6,2 / 4,6 auf Zeile, Weiß darauf 6,7 / 3,7). Für eigene Schrift `textAccent`,
+    /// für eigene Flächen mit Weiß `fillAccent` nehmen.
+    static let tint = Color(light: 0x1D4ED8, dark: 0x3B82F6)
+    /// Für `.borderedProminent`: Weiß auf dieser Tönung ≥ 4,5.
+    static let tintProminent = fillAccent
+
+    // MARK: Kalender
+
+    /// Kalenderfarbe für Grafik (Punkte, Balken).
     static func calendarColor(_ name: String) -> Color {
-        switch name { case "Privat": yellow; case "Gesundheit": green; default: blue }
+        switch name { case "Privat": fillNote; case "Gesundheit": textSuccess; default: textAccent }
     }
-    /// Kalenderfarbe als Text/Icon auf hellem Grund (Privat = Gelb wird dort dunkler).
+    /// Kalenderfarbe als Text/Icon.
     static func calendarInk(_ name: String) -> Color {
-        name == "Privat" ? yellowInk : calendarColor(name)
+        switch name { case "Privat": iconNote; case "Gesundheit": textSuccess; default: textAccent }
     }
+
+    /// Vom Nutzer gewählte Kalenderfarbe (Hex aus SwiftData). Nur für Grafik (Punkte, Balken), nie als Schrift.
+    static func userColor(hex: String) -> Color {
+        let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        return UInt32(digits, radix: 16).map { Color(hex: $0) } ?? textAccent
+    }
+
+    // MARK: Deko (nur Verläufe/Leuchten, nie hinter Schrift ohne Glas/Fläche)
+
+    static let decoRainbow: [Color] = [Color(hex: 0xFF4FA3), Color(hex: 0x8B5CF6), Color(hex: 0x3B82F6),
+                                       Color(hex: 0xFF9F1C), Color(hex: 0x22C55E), Color(hex: 0xFF4FA3)]
+    static let decoLight = Color.white
+    static let decoViolet = Color(hex: 0x8B5CF6)
+    static let decoCyan = Color(hex: 0x22D3EE)
+    static let decoBirthday: [Color] = [0xB0303A, 0xB36A1F, 0x9A9A22, 0x2F8F4E, 0x2A6FB0, 0x6A3FB0].map { Color(hex: $0) }
+
     static let margin: CGFloat = 18
 }
+
+// MARK: - Flächenpaare
+
+/// Fläche und passende Schrift. `.tokenFill(.accent, in: Capsule())` setzt beides auf einmal.
+struct TokenPair {
+    let fill: Color
+    let on: Color
+
+    static let surface = TokenPair(fill: Theme.surface, on: Theme.onSurface)
+    static let muted = TokenPair(fill: Theme.fillMuted, on: Theme.onFillMuted)
+    static let accent = TokenPair(fill: Theme.fillAccent, on: Theme.onFillAccent)
+    static let note = TokenPair(fill: Theme.fillNote, on: Theme.onFillNote)
+    static let event = TokenPair(fill: Theme.fillEvent, on: Theme.onFillEvent)
+    static let gold = TokenPair(fill: Theme.fillGold, on: Theme.onFillGold)
+    static let silver = TokenPair(fill: Theme.fillSilver, on: Theme.onFillSilver)
+    static let inverse = TokenPair(fill: Theme.fillInverse, on: Theme.onFillInverse)
+    static let paper = TokenPair(fill: Theme.paper, on: Theme.onPaper)
+}
+
+extension View {
+    /// Hintergrund und Vordergrund aus einem Paar – garantiert lesbar in beiden Modi.
+    func tokenFill<S: Shape>(_ pair: TokenPair, in shape: S) -> some View {
+        foregroundStyle(pair.on).background(pair.fill, in: shape)
+    }
+
+    /// Status-Tag: Schrift in `ink`, Fläche = `ink` mit 15 %. Nur mit `text…`-Tokens verwenden.
+    func tokenTag(_ ink: Color) -> some View {
+        foregroundStyle(ink)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(ink.opacity(0.15), in: Capsule())
+    }
+}
+
+// MARK: - Farb-Initialisierer
 
 extension Color {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
 
-    /// Farbe, die je nach Erscheinungsbild den hellen oder den dunklen Hex-Wert zeigt.
-    init(light: UInt32, dark: UInt32) {
+    /// Farbe, die je nach Erscheinungsbild den hellen oder den dunklen Wert zeigt (live, über UIColor-Provider).
+    init(light: UInt32, dark: UInt32, lightAlpha: Double = 1, darkAlpha: Double = 1) {
         self.init(uiColor: UIColor { traits in
-            UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
+            traits.userInterfaceStyle == .dark
+                ? UIColor(hex: dark, alpha: darkAlpha)
+                : UIColor(hex: light, alpha: lightAlpha)
         })
     }
 }
 
 extension UIColor {
-    convenience init(hex: UInt32) {
-        self.init(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    convenience init(hex: UInt32, alpha: Double = 1) {
+        self.init(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                  blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
     }
 }
 
-/// Erscheinungsbild-Einstellung (SettingsScreen, Picker „Modus“): 0 System, 1 Hell, 2 Dunkel.
-/// Hängt an der App-Wurzel und an jeder Sheet-/FullScreen-Wurzel, damit ein Wechsel
-/// in den Einstellungen sofort auch die offene Einstellungsseite umfärbt.
+// MARK: - Erscheinungsbild (Hell / Dunkel / System)
+
+/// Setzt den Modus direkt am Fenster (`overrideUserInterfaceStyle`). Dadurch wechseln App, alle offenen
+/// Sheets, Covers, Alerts und System-Picker sofort – auch die gerade offene Einstellungsseite.
+/// „System“ (= `.unspecified`) folgt live dem iPhone. Bewusst nicht `preferredColorScheme`:
+/// das setzt nach Hell/Dunkel → System nicht zuverlässig zurück und wirkt nur pro Präsentation.
+enum AppearanceController {
+    /// 0 System, 1 Hell, 2 Dunkel (AppStorage „appearanceMode“).
+    @MainActor static func apply(_ mode: Int) {
+        let style: UIUserInterfaceStyle = mode == 1 ? .light : mode == 2 ? .dark : .unspecified
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows where window.overrideUserInterfaceStyle != style {
+                window.overrideUserInterfaceStyle = style
+            }
+        }
+    }
+}
+
+/// Hängt an der App-Wurzel und an jeder Sheet-/Cover-Wurzel: wendet den gespeicherten Modus an
+/// und reagiert auf Änderungen (Picker „Modus“ in den Einstellungen).
 struct AppAppearance: ViewModifier {
     @AppStorage("appearanceMode") private var mode = 0
 
     func body(content: Content) -> some View {
-        content.preferredColorScheme(mode == 1 ? .light : mode == 2 ? .dark : nil)
+        content
+            .onAppear { AppearanceController.apply(mode) }
+            .onChange(of: mode) { _, new in AppearanceController.apply(new) }
     }
 }
 

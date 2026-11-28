@@ -43,7 +43,7 @@ struct SearchScreen: View {
                 let due = t.dueAt.map { "Fällig " + $0.formatted(.dateTime.day().month(.abbreviated).locale(stLocale)) } ?? "Ohne Datum"
                 return StHit(
                     icon: EntryType.task.icon,
-                    color: EntryType.task.color,
+                    color: EntryType.task.ink,
                     title: t.title,
                     subtitle: [due, t.listName].filter { !$0.isEmpty }.joined(separator: " · ")
                 )
@@ -57,7 +57,7 @@ struct SearchScreen: View {
             .map { n in
                 StHit(
                     icon: EntryType.note.icon,
-                    color: EntryType.note.color,
+                    color: EntryType.note.ink,
                     title: n.title.isEmpty ? "Ohne Titel" : n.title,
                     subtitle: String(n.body.prefix(90))
                 )
@@ -95,7 +95,7 @@ struct SearchScreen: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(Theme.textSoft)
-            TextField("Suchen", text: $query)
+            TextField("Suchen", text: $query, prompt: Text("Suchen").foregroundStyle(Theme.textSoft))
                 .foregroundStyle(Theme.text)
                 .submitLabel(.search)
                 .focused($focused)

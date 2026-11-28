@@ -22,6 +22,7 @@ struct EdgePicker: View {
     @State private var rippleID = 0
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
 
     init(selected: Binding<AppTab>) {
         _selected = selected
@@ -58,10 +59,12 @@ struct EdgePicker: View {
     private static let iconSpring = Animation.spring(response: 0.3, dampingFraction: 0.86)
     private static let iconHide = Animation.easeOut(duration: 0.1)
 
-    // Lesbarkeit: Blur + Abdunklung unter dem Glas und Farbschicht darüber (aufgeklappt / eingeklappt).
-    private static let dimOpen: Double = 0.62
-    private static let dimClosed: Double = 0.45
-    private static let tintOpen: Double = 0.42
+    // Lesbarkeit: Blur + Abdeckung (Theme.railScrim: dunkel Schwarz, hell Weiß) unter dem Glas
+    // und Farbschicht darüber (aufgeklappt / eingeklappt). Icons: Theme.onRail / onRailInactive.
+    // Nachgerechnet für alle vier Reiterfarben: aktiv ≥ 8,6 : 1, inaktiv ≥ 3,6 : 1 (hell und dunkel).
+    private var dimOpen: Double { scheme == .dark ? 0.62 : 0.55 }
+    private var dimClosed: Double { scheme == .dark ? 0.45 : 0.35 }
+    private var tintOpen: Double { scheme == .dark ? 0.42 : 0.30 }
     private static let tintClosed: Double = 0.75
 
     /// Stärke des Nachschwingens nach der Welle (bei reduzierter Bewegung keins).
@@ -85,7 +88,7 @@ struct EdgePicker: View {
             shape.fill(.regularMaterial)
                 .frame(width: w, height: h)
             // Abdunklung, damit der Hintergrund kaum noch erkennbar und die Icons gut lesbar sind.
-            shape.fill(Color.black.opacity(expanded ? Self.dimOpen : Self.dimClosed))
+            shape.fill(Theme.railScrim.opacity(expanded ? dimOpen : dimClosed))
                 .frame(width: w, height: h)
             // Klares Glas für Lichtkante und Tiefe, Farbe kommt aus der Wellen-Schicht darüber.
             Color.clear
@@ -95,7 +98,7 @@ struct EdgePicker: View {
                 .frame(width: Self.openWidth, height: openHeight, alignment: .trailing)
                 .frame(width: w, height: h, alignment: .trailing)
                 .clipShape(shape)
-                .opacity(expanded ? Self.tintOpen : Self.tintClosed)
+                .opacity(expanded ? tintOpen : Self.tintClosed)
                 .allowsHitTesting(false)
             icons
                 .frame(width: Self.openWidth, height: openHeight, alignment: .trailing)
@@ -103,8 +106,6 @@ struct EdgePicker: View {
                 .clipShape(shape)
                 .allowsHitTesting(expanded)
         }
-        // Bewusst immer dunkel: die Icons sind Weiß auf einem dunklen Glas-Rail, in beiden Modi gleich lesbar.
-        .environment(\.colorScheme, .dark)
         // Nachschwingen der ganzen Kerbe nach der Tropfen-Welle (gedämpft, vom Rand aus).
         .keyframeAnimator(initialValue: 1.0, trigger: rippleID) { content, scale in
             content.scaleEffect(scale, anchor: .trailing)
@@ -119,7 +120,7 @@ struct EdgePicker: View {
             CubicKeyframe(1 - 0.006 * a, duration: 0.08)
             CubicKeyframe(1.0, duration: 0.08)
         }
-        .shadow(color: .black.opacity(0.4), radius: 14, x: -3, y: 0)
+        .shadow(color: Theme.shadow, radius: 14, x: -3, y: 0)
         .contentShape(Rectangle())
         .onTapGesture { if !expanded { expand() } }
         .simultaneousGesture(
@@ -198,7 +199,7 @@ struct EdgePicker: View {
                 } label: {
                     Image(systemName: tab.icon)
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.white.opacity(active ? 1 : 0.45))
+                        .foregroundStyle(active ? Theme.onRail : Theme.onRailInactive)
                         .frame(width: Self.iconSize, height: Self.iconSize)
                         .contentShape(Rectangle())
                         // Feste Position; beim Aufklappen von rechts einblenden, aktiver Reiter startet zuerst.
@@ -330,7 +331,7 @@ private struct RippleFill: View {
     var body: some View {
         let fill = showRings ? easeOut(local(Self.fillStart, Self.fillLength)) : progress
         let r = max(radius * fill, 0.01)
-        let ringColor = target.mix(with: .white, by: 0.45)
+        let ringColor = target.mix(with: Theme.decoLight, by: 0.45)
         ZStack {
             base
             target.mask {

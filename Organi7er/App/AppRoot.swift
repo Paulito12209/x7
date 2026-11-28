@@ -47,8 +47,9 @@ struct AppRoot: View {
         }
         .overlay { EdgePicker(selected: $tab) }
         .overlay(alignment: .bottom) {
-            // Backdrop: dunkelt alles hinter dem Composer ab, sobald er angetippt wird. Tippen darauf schließt ihn.
-            Color.black.opacity(0.60) // Stärke der Abdunklung
+            // Backdrop: deckt alles hinter dem Composer ab, sobald er angetippt wird. Tippen darauf schließt ihn.
+            // Hell = heller Schleier, dunkel = Abdunklung (Stärke in Theme.scrim).
+            Theme.scrim
                 .ignoresSafeArea()
                 .opacity(composerActive ? 1 : 0)
                 .allowsHitTesting(composerActive)
@@ -121,8 +122,8 @@ struct ComposerFade: View {
 
     private var fadeMask: LinearGradient {
         LinearGradient(stops: [.init(color: .clear, location: 0),
-                               .init(color: .black.opacity(0.5), location: 0.5),
-                               .init(color: .black.opacity(bottomOpacity), location: 1)],
+                               .init(color: .black.opacity(0.5), location: 0.5), // color-check: ok (Maske, nur Alpha)
+                               .init(color: .black.opacity(bottomOpacity), location: 1)], // color-check: ok (Maske)
                        startPoint: .top, endPoint: .bottom)
     }
 

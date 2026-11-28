@@ -9,12 +9,14 @@ enum AppTab: Int, CaseIterable, Identifiable {
     /// Typ, den der Composer auf diesem Reiter vorauswählt.
     var defaultEntry: EntryType { [.note, .event, .task, .note][rawValue] }
     /// Ausgangsfarbe je Reiter (Edge Picker und Composer-Verlauf).
-    var tint: Color {
+    /// Fläche + Schrift der Reiterfarbe (Senden-Button, Edge Picker).
+    var pair: TokenPair {
         switch self {
-        case .overview: Color(hex: 0x4B5159)   // Dunkel-Silber (heller: 0x5E656E)
-        case .events: Color(hex: 0x3F63A8)     // Navy-Blau, etwas heller als Theme.navyLight für dunklen Grund
-        case .tasks: Theme.primary             // Blau
-        case .notes: Color(hex: 0xB8901F)      // Gold
+        case .overview: .silver   // Dunkel-Silber
+        case .events: .event      // Navy-Blau
+        case .tasks: .accent      // Blau
+        case .notes: .gold        // Gold (Schrift Navy)
         }
     }
+    var tint: Color { pair.fill }
 }

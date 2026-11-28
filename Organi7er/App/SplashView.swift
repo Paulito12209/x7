@@ -32,10 +32,11 @@ struct SplashView: View {
                 let shrink = 0.5 * up + 0.5 * left
                 let s = pulse * (1 - (1 - finalScale) * shrink)
                 ZStack {
-                    Color.black
+                    // Folgt dem Modus und landet exakt auf der Logo-Kachel (fillInverse / onFillInverse).
+                    Theme.bg
                     ZStack {
-                        RoundedRectangle(cornerRadius: markSize * 0.3).fill(.white.opacity(tile))
-                        SevenMark(color: tile > 0.5 ? .black : .white)
+                        RoundedRectangle(cornerRadius: markSize * 0.3).fill(Theme.fillInverse.opacity(tile))
+                        SevenMark(color: tile > 0.5 ? Theme.onFillInverse : Theme.text)
                     }
                     .frame(width: markSize, height: markSize)
                     .scaleEffect(s)
@@ -43,7 +44,7 @@ struct SplashView: View {
                               y: g.height / 2 + (target.midY - g.minY - g.height / 2) * up)
                     Text(String(word.prefix(typed)))
                         .font(.system(size: 22, weight: .medium))
-                        .foregroundStyle(flash > 0 ? Color(white: 0.55 + 0.4 * (1 - flash)) : .white)
+                        .foregroundStyle(flash > 0 ? Theme.textSoft.opacity(0.6 + 0.4 * (1 - flash)) : Theme.text)
                         .frame(height: target.height)
                         .position(x: target.maxX - g.minX + 12 + 30, y: target.midY - g.minY)
                 }

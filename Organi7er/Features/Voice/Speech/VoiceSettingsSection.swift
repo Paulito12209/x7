@@ -16,7 +16,7 @@ struct VoiceSettingsSection: View {
                     Text("Stimme & Assistent")
                     Text(subtitle)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSoft)
                 }
             }
         }

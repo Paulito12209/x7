@@ -78,7 +78,7 @@ struct SettingsScreen: View {
                     }
                     Button { showCalendars = true } label: {
                         HStack {
-                            Label("Kalender verwalten", systemImage: "calendar")
+                            Label("Kalender verwalten", systemImage: "calendar").foregroundStyle(Theme.textAccent)
                             Spacer()
                             Text("\(calendars.count) Kalender").foregroundStyle(Theme.textSoft)
                         }
@@ -100,10 +100,10 @@ struct SettingsScreen: View {
 
                 Section("Daten") {
                     Button { prepareExport() } label: {
-                        Label("Sicherung exportieren", systemImage: "square.and.arrow.up")
+                        Label("Sicherung exportieren", systemImage: "square.and.arrow.up").foregroundStyle(Theme.textAccent)
                     }
                     Button { importing = true } label: {
-                        Label("Sicherung importieren", systemImage: "square.and.arrow.down")
+                        Label("Sicherung importieren", systemImage: "square.and.arrow.down").foregroundStyle(Theme.textAccent)
                     }
                     Button(role: .destructive) { confirmClear = true } label: {
                         Label("Beispieldaten löschen", systemImage: "trash")
@@ -117,7 +117,7 @@ struct SettingsScreen: View {
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
             .listRowBackground(Theme.surface)
-            .tint(Theme.blue)
+            .tint(Theme.tint)
             .navigationTitle("Einstellungen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -247,7 +247,7 @@ struct SettingsScreen: View {
 
 // MARK: - Profilkopf (Riffelglas-Hintergrund, Kreisbild, Name)
 
-/// Foto-Kopfbereich: bleibt bewusst immer dunkel (Schatten-Verlauf über dem Bild), daher feste Weiß-Schrift.
+/// Foto-Kopfbereich: bleibt bewusst in beiden Modi dunkel (Medien-Fläche mit Abdunklung), Schrift = Theme.onMedia.
 private struct SeProfileHeader: View {
     let name: String
     let imageData: Data?
@@ -260,7 +260,7 @@ private struct SeProfileHeader: View {
                 Text("Organi7er")
                     .font(.system(size: 22, weight: .semibold))
                     .tracking(2.6)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onMedia)
                     .padding(.top, 14)
                 Spacer()
                 Button(action: onEdit) {
@@ -269,12 +269,12 @@ private struct SeProfileHeader: View {
                 .buttonStyle(.plain)
                 Text(name.trimmingCharacters(in: .whitespaces).isEmpty ? "Dein Profil" : name)
                     .font(.system(size: 32, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onMedia)
                     .lineLimit(1)
                     .padding(.top, 14)
                 Text(imageData == nil ? "Profilbild hinzufügen" : "Profil bearbeiten")
                     .font(.body)
-                    .foregroundStyle(.white.opacity(0.78))
+                    .foregroundStyle(Theme.onMedia.opacity(0.78))
                     .padding(.top, 2)
                     .padding(.bottom, 56)
             }
@@ -285,7 +285,7 @@ private struct SeProfileHeader: View {
 
     private var avatar: some View {
         ZStack {
-            Circle().fill(Color(hex: 0x2A2A2F))
+            Circle().fill(Theme.mediaAvatar)
             if let imageData, let image = UIImage(data: imageData) {
                 Image(uiImage: image)
                     .resizable()
@@ -295,12 +295,12 @@ private struct SeProfileHeader: View {
             } else {
                 Text(Self.initials(name))
                     .font(.system(size: 44, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onMedia)
             }
         }
         .frame(width: 124, height: 124)
         .clipShape(Circle())
-        .overlay(Circle().strokeBorder(.white.opacity(0.85), lineWidth: 3))
+        .overlay(Circle().strokeBorder(Theme.onMedia.opacity(0.85), lineWidth: 3))
         .accessibilityLabel("Profil bearbeiten")
     }
 
@@ -324,23 +324,26 @@ private struct SeFluted: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
             } else {
-                LinearGradient(colors: [Color(hex: 0x3A3A40), Color(hex: 0x8E8E96), Color(hex: 0x1A1A1E)],
+                LinearGradient(colors: Theme.mediaFlutedColors,
                                startPoint: .topLeading, endPoint: .bottomTrailing)
             }
             HStack(spacing: 0) {
                 ForEach(0..<strips, id: \.self) { _ in
                     LinearGradient(stops: [
-                        .init(color: .white.opacity(0.28), location: 0),
+                        .init(color: Theme.onMedia.opacity(0.28), location: 0),
                         .init(color: .clear, location: 0.18),
                         .init(color: .clear, location: 0.75),
-                        .init(color: .black.opacity(0.22), location: 1)
+                        .init(color: Theme.mediaScrim.opacity(0.22), location: 1)
                     ], startPoint: .leading, endPoint: .trailing)
                 }
             }
-            Color.black.opacity(0.28)
+            Theme.mediaScrim.opacity(0.28)
+            // Oben und unten zusätzlich abdunkeln, damit die weiße Schrift auch auf hellen Profilfotos lesbar bleibt.
             LinearGradient(stops: [
+                .init(color: Theme.mediaScrim.opacity(0.35), location: 0),
+                .init(color: .clear, location: 0.25),
                 .init(color: .clear, location: 0.55),
-                .init(color: .black.opacity(0.45), location: 1)
+                .init(color: Theme.mediaScrim.opacity(0.55), location: 1)
             ], startPoint: .top, endPoint: .bottom)
         }
         .clipped()
@@ -373,7 +376,7 @@ private struct SeProfileSheet: View {
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
             .listRowBackground(Theme.surface)
-            .tint(Theme.blue)
+            .tint(Theme.tint)
             .navigationTitle("Profil")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -455,7 +458,7 @@ private struct SeCalendarsSheet: View {
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
             .listRowBackground(Theme.surface)
-            .tint(Theme.blue)
+            .tint(Theme.tint)
             .navigationTitle("Kalender")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -476,7 +479,7 @@ private struct SeCalendarsSheet: View {
 }
 
 private func seColor(_ hex: String) -> Color {
-    Color(hex: UInt32(hex.replacingOccurrences(of: "#", with: ""), radix: 16) ?? 0x3B82F6)
+    Theme.userColor(hex: hex)
 }
 
 // MARK: - Sicherungsdatei

@@ -33,7 +33,7 @@ struct ComposerBar: View {
     /// noch bevor die Tastatur erscheint. Setzt AppRoot sie auf false, schließt der Composer.
     var isActive: Binding<Bool> = .constant(false)
     /// Ausgangsfarbe des Verlaufs im Hintergrund (Farbe des aktuellen Reiters).
-    var tint: Color = Color(hex: 0x4B5159)
+    var tint: Color = AppTab.overview.tint
     /// Datum-Panel offen (Panel selbst zeichnet AppRoot an der Stelle der Tastatur).
     var showDate: Binding<Bool> = .constant(false)
     /// Gewähltes Datum (gehört AppRoot, weil dort auch das Panel liegt).
@@ -65,7 +65,7 @@ struct ComposerBar: View {
          onPhoto: @escaping (UIImage) -> Void = { _ in },
          onSubmitDetailed: ((ComposerDraft) -> Void)? = nil,
          isActive: Binding<Bool> = .constant(false),
-         tint: Color = Color(hex: 0x4B5159),
+         tint: Color = AppTab.overview.tint,
          showDate: Binding<Bool> = .constant(false),
          date: Binding<Date?> = .constant(nil),
          hasTime: Binding<Bool> = .constant(false),
@@ -104,12 +104,12 @@ struct ComposerBar: View {
             HStack(alignment: .center, spacing: 8) {
                 if !expanded { cameraButton }
 
-                TextField(listening ? "hört zu …" : entryType.placeholder, text: $text, axis: .vertical)
+                TextField("", text: $text, prompt: Text(listening ? "hört zu …" : entryType.placeholder).foregroundStyle(Theme.textSoft), axis: .vertical)
                     .lineLimit(1...6)
                     .textFieldStyle(.plain)
                     .font(.body)
                     .foregroundStyle(Theme.text)
-                    .tint(Theme.blue)
+                    .tint(Theme.tint)
                     .autocorrectionDisabled() // blendet die Vorschlagsleiste über der Tastatur aus
                     .focused($field, equals: .title)
                     .submitLabel(.send)
@@ -132,22 +132,22 @@ struct ComposerBar: View {
 
             if expanded {
                 if showDetails || !details.isEmpty {
-                    TextField("Details …", text: $details, axis: .vertical)
+                    TextField("", text: $details, prompt: Text("Details …").foregroundStyle(Theme.textSoft), axis: .vertical)
                         .lineLimit(1...8)
                         .textFieldStyle(.plain)
                         .font(.subheadline)
                         .foregroundStyle(Theme.textMuted)
-                        .tint(Theme.blue)
+                        .tint(Theme.tint)
                         .autocorrectionDisabled()
                         .focused($field, equals: .details)
                         .padding(.horizontal, 6)
                 }
                 if showLink || !link.isEmpty {
-                    TextField("https://…", text: $link)
+                    TextField("", text: $link, prompt: Text("https://…").foregroundStyle(Theme.textSoft))
                         .textFieldStyle(.plain)
                         .font(.subheadline)
                         .foregroundStyle(Theme.textMuted)
-                        .tint(Theme.blue)
+                        .tint(Theme.tint)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -187,6 +187,7 @@ struct ComposerBar: View {
                 if let image { addPhoto(image) }
             }
             .ignoresSafeArea()
+            .appAppearance()
         }
     }
 
@@ -272,12 +273,12 @@ struct ComposerBar: View {
         }
     }
 
-    /// Nacktes Icon ohne Hintergrund. Aktiv = weiß, inaktiv = dezent grau.
+    /// Nacktes Icon ohne Hintergrund. Aktiv = Theme.text, inaktiv = Theme.textSoft (≥ 4,5 : 1 auf Glas).
     private func toolIcon(_ label: String, icon: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.title3)
-                .foregroundStyle(active ? Theme.text : Theme.textMuted.opacity(0.55))
+                .foregroundStyle(active ? Theme.text : Theme.textSoft)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -330,16 +331,14 @@ struct ComposerBar: View {
         .fixedSize()
     }
 
-    /// Schrift/Icon auf dem Senden-Button: Weiß auf Blau/Silber, Navy auf dem Gold der Notizen
-    /// (Weiß auf Gold wäre nur ~3:1, Navy ~5,7:1).
-    private var sendOnTint: Color { entryType == .note ? Theme.onYellow : Theme.onAccent }
-
-    /// Farbe des Senden-Buttons = Reiterfarbe der gewählten Kategorie.
-    private var sendTint: Color {
+    /// Senden-Button = Reiterfarbe der gewählten Kategorie als volle Fläche + passende Schrift
+    /// (Weiß auf Navy-Blau/Blau, Navy auf Gold). Volle Fläche statt getöntem Glas,
+    /// weil getöntes Glas im Hellmodus aufhellt und Weiß dann unlesbar würde.
+    private var sendPair: TokenPair {
         switch entryType {
-        case .event: AppTab.events.tint
-        case .task: AppTab.tasks.tint
-        case .note: AppTab.notes.tint
+        case .event: AppTab.events.pair
+        case .task: AppTab.tasks.pair
+        case .note: AppTab.notes.pair
         }
     }
 
@@ -351,10 +350,10 @@ struct ComposerBar: View {
                 .font(.title3.weight(.semibold))
                 .symbolEffect(.variableColor.iterative, options: .repeating, isActive: listening && !hasText)
                 .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(hasText ? sendOnTint : Theme.text)
+                .foregroundStyle(hasText ? sendPair.on : Theme.text)
                 .frame(width: 44, height: 44)
-                .glassEffect(hasText ? .regular.tint(sendTint).interactive() : .regular.interactive(),
-                             in: .circle)
+                .background(hasText ? sendPair.fill : Color.clear, in: Circle())
+                .glassEffect(.regular.interactive(), in: .circle)
                 .animation(.smooth(duration: 0.3), value: entryType) // Farbe wechselt weich mit der Kategorie
         }
         .buttonStyle(.plain)
@@ -534,18 +533,19 @@ final class Dictation {
 struct TintGlow: View {
     var base: Color
     var active: Bool
+    @Environment(\.colorScheme) private var scheme
 
-    /// Stellschrauben
-    private let idleOpacity: Double = 0.55     // Stärke des animierten Verlaufs in Ruhe
-    private let activeOpacity: Double = 0.75   // Stärke der Farbe am unteren Rand, wenn aktiv
+    /// Stellschrauben (hell schwächer, damit Theme.text auf dem Glas ≥ 4,5 : 1 bleibt)
+    private var idleOpacity: Double { scheme == .dark ? 0.55 : 0.30 }   // Stärke des animierten Verlaufs in Ruhe
+    private var activeOpacity: Double { scheme == .dark ? 0.75 : 0.40 } // Stärke der Farbe am unteren Rand, wenn aktiv
     private let speed: Double = 0.35           // Tempo der Wanderbewegung
 
     /// Akzentvarianten der Grundfarbe.
     private var palette: [Color] {
-        [base.mix(with: .white, by: 0.30),
+        [base.mix(with: Theme.decoLight, by: 0.30),
          base,
-         base.mix(with: Color(hex: 0x8B5CF6), by: 0.25),   // Hauch Violett
-         base.mix(with: Color(hex: 0x22D3EE), by: 0.20)]   // Hauch Cyan
+         base.mix(with: Theme.decoViolet, by: 0.25),   // Hauch Violett
+         base.mix(with: Theme.decoCyan, by: 0.20)]     // Hauch Cyan
     }
 
     var body: some View {
@@ -591,14 +591,7 @@ struct TintGlow: View {
 struct RainbowShimmer: View {
     var intense: Bool
 
-    private let palette: [Color] = [
-        Color(hex: 0xFF4FA3), // Rosa
-        Color(hex: 0x8B5CF6), // Violett
-        Color(hex: 0x3B82F6), // Blau
-        Color(hex: 0xFF9F1C), // Orange
-        Color(hex: 0x22C55E), // Grün
-        Color(hex: 0xFF4FA3)
-    ]
+    private let palette: [Color] = Theme.decoRainbow // Rosa, Violett, Blau, Orange, Grün, Rosa
 
     var body: some View {
         TimelineView(.animation) { context in
@@ -702,9 +695,9 @@ struct ComposerDatePanel: View {
     private let cardRadius: CGFloat = 22    // Rundung der Inhalts-Container
     private let columnWidth: CGFloat = 60   // Breite des rechten Containers
     /// Tastatur-Grau: iOS-Tastatur hell im Hellmodus, dunkel im Dunkelmodus
-    private let keyboardGray = Color(light: 0xD1D5DB, dark: 0x1E1E20)
+    private let keyboardGray = Theme.keyboardGray
     /// Karten-Hintergrund: echter Blur (.thinMaterial) + leichte Aufhellung (im Hellmodus leichte Abdunklung)
-    private let cardLift = Color.primary.opacity(0.04)
+    private let cardLift = Theme.hairlineSoft
     private func cardBackground<S: Shape>(_ shape: S) -> some View {
         shape.fill(.thinMaterial).overlay(shape.fill(cardLift))
     }
@@ -765,7 +758,7 @@ struct ComposerDatePanel: View {
                 Button(action: removeTapped) {
                     Text("Entfernen")
                         .font(.body)
-                        .foregroundStyle(Theme.red)
+                        .foregroundStyle(Theme.textDanger)
                         .padding(.horizontal, 18)
                         .frame(height: buttonSize)
                         .glassEffect(.regular.interactive(), in: .capsule)
@@ -774,9 +767,9 @@ struct ComposerDatePanel: View {
                 Button(action: onDone) {
                     Image(systemName: "checkmark")
                         .font(.body.weight(.bold))
-                        .foregroundStyle(Theme.onAccent)
                         .frame(width: buttonSize, height: buttonSize)
-                        .glassEffect(.regular.tint(Theme.blue).interactive(), in: .circle)
+                        .tokenFill(.accent, in: Circle()) // volle Fläche: Weiß ≥ 4,5 : 1 in beiden Modi
+                        .glassEffect(.regular.interactive(), in: .circle)
                 }
                 .accessibilityLabel("Fertig")
             }
@@ -813,7 +806,7 @@ struct ComposerDatePanel: View {
                 .labelsHidden()
                 .environment(\.locale, Locale(identifier: "de_DE"))
                 .environment(\.calendar, cal)
-                .tint(Theme.blue)
+                .tint(Theme.tint)
                 .padding(8)
                 .frame(width: wideW)
                 .opacity(timeMode ? 0 : 1)
@@ -888,7 +881,7 @@ struct ComposerDatePanel: View {
                 Button { setTimeMode(true) } label: {
                     Image(systemName: hasTime ? "clock.badge.checkmark" : "clock")
                         .font(.title3)
-                        .foregroundStyle(hasTime ? Theme.blue : Theme.text)
+                        .foregroundStyle(hasTime ? Theme.textAccent : Theme.text)
                         .frame(width: columnWidth, height: 64)
                         .contentShape(Rectangle())
                 }
@@ -915,8 +908,8 @@ struct ComposerDatePanel: View {
         .animation(.smooth(duration: 0.3), value: quickOptions.map(\.title))
     }
 
-    /// Grau der +/−-Icons (früherer Button-Grauton 0x4A4A4D, 25 % Richtung Weiß aufgehellt)
-    private let stepIconColor = Color(light: 0x6B7280, dark: 0x777779)
+    /// Grau der +/−-Icons
+    private let stepIconColor = Theme.textSoft
 
     /// +/− nur als Icon (kein Button-Hintergrund), Tippfläche = ganze Zelle.
     private func dayStepButton(_ icon: String, delta: Int, label: String) -> some View {
@@ -938,7 +931,7 @@ struct ComposerDatePanel: View {
     }
 
     private var divider: some View {
-        Rectangle().fill(Color.primary.opacity(0.12)).frame(width: columnWidth - 20, height: 1)
+        Rectangle().fill(Theme.hairline).frame(width: columnWidth - 20, height: 1)
     }
 
     // MARK: Uhrzeit (Räder + AM/PM)
@@ -960,7 +953,7 @@ struct ComposerDatePanel: View {
                 halfDayButton("PM", active: hour >= 12) { setHour(hour % 12 + 12) }
             }
             .padding(3)
-            .background(Color.primary.opacity(0.08), in: .capsule)
+            .background(Theme.fillMuted, in: .capsule)
         }
         .frame(width: wideW)
         .padding(.top, 8)
@@ -971,9 +964,9 @@ struct ComposerDatePanel: View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(active ? Theme.onAccent : Theme.textMuted)
+                .foregroundStyle(active ? Theme.onFillAccent : Theme.onFillMuted)
                 .frame(width: 76, height: 36)
-                .background(active ? Theme.blue : Color.clear, in: .capsule)
+                .background(active ? Theme.fillAccent : Color.clear, in: .capsule)
         }
         .buttonStyle(.plain)
         .animation(.smooth(duration: 0.25), value: active)

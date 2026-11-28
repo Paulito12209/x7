@@ -115,8 +115,8 @@ struct BrainstormScreen: View {
                 scrollEnd(proxy)
             }
             .onChange(of: model.speakingText) { _, _ in scrollEnd(proxy) }
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.06),
-                                         .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom))
+            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.06), // color-check: ok (Maske)
+                                         .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)) // color-check: ok (Maske)
         }
         .frame(maxHeight: .infinity)
     }

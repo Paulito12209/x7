@@ -110,7 +110,7 @@ struct NotesScreen: View {
         HStack(spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Theme.textSoft)
-                TextField("Notiz oder Bild suchen", text: $search)
+                TextField("Notiz oder Bild suchen", text: $search, prompt: Text("Notiz oder Bild suchen").foregroundStyle(Theme.textSoft))
                     .foregroundStyle(Theme.text)
                     .submitLabel(.search)
                 if !search.isEmpty {
@@ -152,10 +152,9 @@ struct NotesScreen: View {
                             .font(.title3.weight(.semibold))
                             .monospacedDigit()
                     }
-                    .foregroundStyle(filter == f ? Theme.onAccent : Theme.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
-                    .background(filter == f ? Theme.primary : Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .tokenFill(filter == f ? .accent : .surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
@@ -268,7 +267,7 @@ struct NtNoteRow: View {
                     if note.focused {
                         Image(systemName: "flag.fill")
                             .font(.caption)
-                            .foregroundStyle(Theme.yellowInk)
+                            .foregroundStyle(Theme.iconNote)
                     }
                     if !note.imageData.isEmpty {
                         Image(systemName: "photo")
@@ -298,13 +297,16 @@ struct NtNoteRow: View {
 
 // MARK: - Detail auf liniertem Papier (NoteDetail.kt)
 
-/// Notizpapier bleibt in beiden Modi hell; die Schrift darauf ist immer Navy (bewusst kein Theme-Token).
-private let ntPaper = Color(hex: 0xFBF8EF)
+/// Notizpapier: hell cremefarben mit Navy-Schrift, dunkel warmes Dunkelbraun mit heller Schrift (Theme.paper / onPaper).
+private let ntPaper = Theme.paper
 
 struct NtLinedPaper: View {
     static let step: CGFloat = 24
+    /// Abhängigkeit vom Modus, damit der Canvas beim Umschalten neu zeichnet.
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let _ = scheme
         Canvas { gc, size in
             var path = Path()
             var y = NtLinedPaper.step
@@ -313,7 +315,7 @@ struct NtLinedPaper: View {
                 path.addLine(to: CGPoint(x: size.width, y: y))
                 y += NtLinedPaper.step
             }
-            gc.stroke(path, with: .color(Theme.border), lineWidth: 1)
+            gc.stroke(path, with: .color(Theme.paperLine), lineWidth: 1)
         }
     }
 }
@@ -340,13 +342,13 @@ struct NtNoteDetail: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     imageStrip
-                    TextField("Titel", text: $note.title, axis: .vertical)
+                    TextField("Titel", text: $note.title, prompt: Text("Titel").foregroundStyle(Theme.onPaperMuted), axis: .vertical)
                         .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(Theme.navy)
+                        .foregroundStyle(Theme.onPaper)
                     TextEditor(text: $note.body)
                         .font(.system(size: Self.textSize))
                         .lineSpacing(Self.extraLineSpacing)
-                        .foregroundStyle(Theme.navy)
+                        .foregroundStyle(Theme.onPaper)
                         .scrollContentBackground(.hidden)
                         .frame(minHeight: 320)
                         .background { NtLinedPaper() }
@@ -377,7 +379,7 @@ struct NtNoteDetail: View {
             }
             .toolbarBackground(ntPaper, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(.light, for: .navigationBar)
+            .tint(Theme.tint)
             .confirmationDialog("Diese Notiz löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Löschen", role: .destructive) {
                     context.delete(note)
@@ -414,9 +416,9 @@ struct NtNoteDetail: View {
                         Image(systemName: "photo.badge.plus").font(.system(size: 20))
                         Text("Bild").font(.footnote)
                     }
-                    .foregroundStyle(Theme.navy)
+                    .foregroundStyle(Theme.onPaper)
                     .frame(width: 120, height: 156)
-                    .background(Theme.navy.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(Theme.onPaper.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .accessibilityLabel("Bild aus Galerie")
             }
@@ -438,7 +440,7 @@ struct NtNoteDetail: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Status")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.navy.opacity(0.6))
+                .foregroundStyle(Theme.onPaperMuted)
             Picker("Status", selection: $note.status) {
                 Text("Entwurf").tag(Status.draft)
                 Text("Aktiv").tag(Status.active)
@@ -461,8 +463,8 @@ struct NtNoteDetail: View {
                 ), displayedComponents: [.date, .hourAndMinute])
             }
         }
-        .foregroundStyle(Theme.navy)
-        .tint(Theme.primary)
+        .foregroundStyle(Theme.onPaper)
+        .tint(Theme.tint)
     }
 }
 
@@ -498,7 +500,7 @@ struct NtImageViewer: View {
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            Color.black.ignoresSafeArea()
+            Theme.mediaScrim.ignoresSafeArea()
             if let image {
                 Image(uiImage: image)
                     .resizable()
@@ -520,7 +522,7 @@ struct NtImageViewer: View {
                 }
                 .accessibilityLabel("Schließen")
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onMedia)
             .padding()
         }
         .confirmationDialog("Bild entfernen?", isPresented: $confirmRemove, titleVisibility: .visible) {
