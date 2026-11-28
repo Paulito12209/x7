@@ -120,7 +120,7 @@ struct ComposerBar: View {
             }
         }
         .padding(expanded ? 14 : 6)
-        .frame(minHeight: expanded ? 0 : 56)
+        .frame(minHeight: expanded ? 0 : 64) // Ruhehöhe: 56 + 8 pt
         .background(alignment: .topLeading) { backdrop }
         .background { RainbowShimmer(intense: listening).clipShape(shape) }
         .glassEffect(.regular, in: shape)

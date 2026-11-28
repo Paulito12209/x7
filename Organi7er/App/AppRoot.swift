@@ -21,19 +21,55 @@ struct AppRoot: View {
                 case .notes: NotesScreen(openSearch: { showSearch = true }, openSettings: { showSettings = true })
                 }
             }
-            .safeAreaPadding(.bottom, 84)
+            .safeAreaPadding(.bottom, 72)
         }
         .overlay { EdgePicker(selected: $tab) }
         .overlay(alignment: .bottom) {
             ComposerBar(type: tab.defaultEntry) { type, text in
                 QuickCapture.save(type: type, text: text, in: context)
             } onSubmitDetailed: { QuickCapture.save($0, in: context) }
-            .padding(.horizontal, 12).padding(.bottom, 8)
+            .padding(.horizontal, 12)
+            .background(alignment: .top) { ComposerFade() }
+            // Negativer Wert rückt den Composer näher an den unteren Geräterand (Home-Indikator-Bereich).
+            .padding(.bottom, -12)
         }
         .overlay { if !splashDone { SplashView { splashDone = true } } }
         .sheet(isPresented: $showSearch) { SearchScreen() }
         .sheet(isPresented: $showSettings) { SettingsScreen() }
         .task { SampleData.seedIfNeeded(context) }
+    }
+}
+
+/// Weicher Unterbau hinter dem Composer: Blur + Hintergrundfarbe.
+/// Ab Oberkante des Composers 0 % Deckkraft, bei 50 % der Composer-Höhe voll, darunter bis zum Geräterand voll.
+struct ComposerFade: View {
+    /// Wie stark der Bereich unter dem Composer den Inhalt abdeckt (0…1). Zum Anpassen hier ändern.
+    private let maxOpacity: Double = 1.0
+
+    private var fadeMask: LinearGradient {
+        LinearGradient(stops: [.init(color: .clear, location: 0),
+                               .init(color: .black, location: 0.5),
+                               .init(color: .black, location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+
+    private var layer: some View {
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+            Theme.bg.opacity(maxOpacity * 0.85)
+        }
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            ZStack(alignment: .top) {
+                layer.mask(fadeMask).frame(height: h)
+                // Verlängerung bis unter den unteren Geräterand (volle Deckkraft).
+                layer.frame(height: 200).offset(y: h)
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 
