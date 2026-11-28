@@ -1,0 +1,61 @@
+import SwiftUI
+
+/// Ziffern in Punktmatrix-Optik (5×7-Raster je Ziffer, wie eine LED-Anzeige), per `Canvas` gezeichnet.
+/// Farbe wird erst beim Zeichnen aufgelöst (liest `colorScheme`), damit der Hell-/Dunkelwechsel neu zeichnet.
+struct DotMatrixText: View {
+    let text: String
+    var color: Color = Theme.text
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    private static let cols = 5
+    private static let rows = 7
+    /// Abstand zwischen Punktmitten, Punktdurchmesser (Anteil davon) und Lücke zwischen Ziffern (in Rasterspalten).
+    private static let pitch: CGFloat = 4.4
+    private static let dotRatio: CGFloat = 0.72
+    private static let glyphGap: CGFloat = 1.5
+
+    private static let glyphs: [Character: [String]] = [
+        "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+        "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+        "2": ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
+        "3": ["11110", "00001", "00001", "01110", "00001", "00001", "11110"],
+        "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+        "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+        "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
+        "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+        "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+        "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+    ]
+
+    private var chars: [Character] { text.filter { Self.glyphs[$0] != nil } }
+
+    private var size: CGSize {
+        let n = CGFloat(chars.count)
+        guard n > 0 else { return .zero }
+        let w = (n * CGFloat(Self.cols) + (n - 1) * Self.glyphGap - 1) * Self.pitch + Self.pitch * Self.dotRatio + 0.0
+        let h = (CGFloat(Self.rows) - 1) * Self.pitch + Self.pitch * Self.dotRatio
+        return CGSize(width: w, height: h)
+    }
+
+    var body: some View {
+        let s = size
+        Canvas { ctx, _ in
+            let _ = colorScheme   // Abhängigkeit, damit beim Umschalten neu gezeichnet wird
+            let d = Self.pitch * Self.dotRatio
+            var x0: CGFloat = 0
+            for ch in chars {
+                guard let g = Self.glyphs[ch] else { continue }
+                for (r, row) in g.enumerated() {
+                    for (c, bit) in row.enumerated() where bit == "1" {
+                        let rect = CGRect(x: x0 + CGFloat(c) * Self.pitch, y: CGFloat(r) * Self.pitch, width: d, height: d)
+                        ctx.fill(Path(ellipseIn: rect), with: .color(color))
+                    }
+                }
+                x0 += (CGFloat(Self.cols) + Self.glyphGap) * Self.pitch
+            }
+        }
+        .frame(width: s.width, height: s.height)
+        .accessibilityHidden(true)
+    }
+}

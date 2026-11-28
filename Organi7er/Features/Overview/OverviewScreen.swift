@@ -3,7 +3,7 @@ import SwiftData
 import UIKit
 
 /// Übersicht, Port der Android-Übersicht (feature/overview): Kopf auf dunkler Punktlandschaft mit sieben Tageskarten,
-/// KW-Auswahl, „Im Fokus“ und „Verlauf“. Daten per @Query. Einträge öffnen noch nichts, weil die Signatur keine Callbacks dafür hat.
+/// KW-Auswahl, „Im Fokus“ und „Zuletzt“. Daten per @Query. Einträge öffnen noch nichts, weil die Signatur keine Callbacks dafür hat.
 struct OverviewScreen: View {
     var openSearch: () -> Void = {}
     var openSettings: () -> Void = {}
@@ -16,7 +16,10 @@ struct OverviewScreen: View {
 
     /// Gewählter Tag (Beginn des Tages). Die sieben Karten zeigen die Woche (Mo–So) dieses Tages.
     @State private var selected: Date = ovCal.startOfDay(for: .now)
-    @State private var feedTab = 0
+    /// Filter „Im Fokus“: nil = Alle.
+    @State private var focusKind: EntryType?
+    /// „Zuletzt“: true = zuletzt erstellt (Standard), false = zuletzt geöffnet.
+    @State private var feedCreated = true
 
     var body: some View {
         let now = Date.now
@@ -26,7 +29,7 @@ struct OverviewScreen: View {
         let all = events.map { ovEvent($0, today: today) }
             + tasks.map { ovTask($0, today: today) }
             + notes.map { ovNote($0) }
-        let focus = all.filter(\.focused).sorted { $0.recent > $1.recent }
+        let focus = all.filter { $0.focused && (focusKind == nil || $0.type == focusKind) }.sorted { $0.recent > $1.recent }
         let opened = all.filter { $0.openedAt != nil }
             .sorted { ($0.openedAt ?? .distantPast) > ($1.openedAt ?? .distantPast) }
             .prefix(8)
@@ -49,13 +52,16 @@ struct OverviewScreen: View {
                 VStack(spacing: 0) {
                     hero(days: days, weeks: weeks)
                     VStack(alignment: .leading, spacing: 34) {
-                        if !focus.isEmpty {
+                        if !focus.isEmpty || focusKind != nil || all.contains(where: \.focused) {
                             focusSection(focus)
+                        }
+                        if !created.isEmpty || !opened.isEmpty {
+                            feedSection(opened: opened, created: created)
                         }
                         if !contacts.isEmpty {
                             contactsSection(now: now)
                         }
-                        feedSection(opened: opened, created: created)
+                        customizeButton
                     }
                     .padding(.horizontal, Theme.margin)
                     .padding(.top, 34)
@@ -71,7 +77,7 @@ struct OverviewScreen: View {
 
     private func hero(days: [OvDay], weeks: [OvWeek]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ScreenHeader(title: "Übersicht", openSearch: openSearch, openSettings: openSettings)
+            ScreenHeader(title: "Übersicht", openSearch: openSearch, openSettings: openSettings, titleTrailing: { yearMenu })
             OvTileStack(
                 days: days,
                 onSelect: { day in withAnimation(.snappy) { selected = day } },
@@ -82,7 +88,7 @@ struct OverviewScreen: View {
                 }
             )
             .padding(.horizontal, 8)
-            .padding(.top, 20)
+            .padding(.top, 16)
             OvWeekPicker(
                 weeks: weeks,
                 selectedMonday: ovMonday(of: selected),
@@ -104,19 +110,81 @@ struct OverviewScreen: View {
         }
     }
 
+    // MARK: Jahr
+
+    private var focusLabel: String {
+        switch focusKind {
+        case nil: "Alle"
+        case .event: "Termine"
+        case .note: "Notizen"
+        case .task: "Aufgaben"
+        }
+    }
+
+    /// Jahreszahl als Punktmatrix; Tippen öffnet die Jahresauswahl (aktuelles Jahr ±3).
+    private var yearMenu: some View {
+        let year = ovCal.component(.year, from: selected)
+        let current = ovCal.component(.year, from: .now)
+        return Menu {
+            Picker("Jahr", selection: Binding(get: { year }, set: { setYear($0) })) {
+                ForEach((current - 3)...(current + 3), id: \.self) { Text(String($0)).tag($0) }
+            }
+        } label: {
+            DotMatrixText(text: String(year))
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Jahr wählen")
+        .accessibilityValue(String(year))
+    }
+
+    /// Gleicher Tag/Monat im gewählten Jahr, Tag auf Monatsende geklemmt (29. Feb.).
+    private func setYear(_ year: Int) {
+        var c = ovCal.dateComponents([.month, .day], from: selected)
+        c.year = year
+        c.day = 1
+        guard let first = ovCal.date(from: c) else { return }
+        let maxDay = ovCal.range(of: .day, in: .month, for: first)?.count ?? 28
+        c.day = min(ovCal.component(.day, from: selected), maxDay)
+        guard let d = ovCal.date(from: c) else { return }
+        withAnimation(.snappy) { selected = ovCal.startOfDay(for: d) }
+    }
+
     // MARK: Abschnitte
 
     private func focusSection(_ items: [OvEntry]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            OvSectionTitle("Im Fokus")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(items) { OvFocusCard(entry: $0) }
+            HStack(alignment: .firstTextBaseline) {
+                OvSectionTitle("Im Fokus")
+                Spacer(minLength: 8)
+                Menu {
+                    Picker("Im Fokus", selection: $focusKind) {
+                        Text("Alle").tag(EntryType?.none)
+                        Text("Termine").tag(EntryType?.some(.event))
+                        Text("Notizen").tag(EntryType?.some(.note))
+                        Text("Aufgaben").tag(EntryType?.some(.task))
+                    }
+                } label: {
+                    InlineMenuLabel(focusLabel)
                 }
-                .padding(.vertical, 4)
+                .accessibilityLabel("Im Fokus filtern")
+                .accessibilityValue(focusLabel)
             }
-            .contentMargins(.horizontal, Theme.margin, for: .scrollContent)
-            .padding(.horizontal, -Theme.margin)
+            if items.isEmpty {
+                Text("Nichts im Fokus.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textSoft)
+                    .padding(.horizontal, 4)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(items) { OvFocusCard(entry: $0) }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .contentMargins(.horizontal, Theme.margin, for: .scrollContent)
+                .padding(.horizontal, -Theme.margin)
+            }
         }
     }
 
@@ -156,18 +224,40 @@ struct OverviewScreen: View {
         }
     }
 
+    /// Pille mit 60 % Breite unter der letzten Section.
+    private var customizeButton: some View {
+        Button {} label: {
+            Text("Übersicht anpassen")
+                .font(.subheadline.weight(.medium))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .tokenFill(.pill, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .containerRelativeFrame(.horizontal) { w, _ in w * 0.6 }
+        .frame(maxWidth: .infinity)
+    }
+
     private func feedSection(opened: [OvEntry], created: [OvEntry]) -> some View {
-        let list = feedTab == 0 ? opened : created
+        let list = feedCreated ? created : opened
+        let feedLabel = feedCreated ? "Erstellt" : "Geöffnet"
         return VStack(alignment: .leading, spacing: 14) {
-            OvSectionTitle("Verlauf")
-            Picker("Verlauf", selection: $feedTab) {
-                Text("Zuletzt geöffnet").tag(0)
-                Text("Zuletzt erstellt").tag(1)
+            HStack(alignment: .firstTextBaseline) {
+                OvSectionTitle("Zuletzt")
+                Spacer(minLength: 8)
+                Menu {
+                    Picker("Zuletzt", selection: $feedCreated) {
+                        Text("Erstellt").tag(true)
+                        Text("Geöffnet").tag(false)
+                    }
+                } label: {
+                    InlineMenuLabel(feedLabel)
+                }
+                .accessibilityLabel("Zuletzt")
+                .accessibilityValue(feedLabel)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
             if list.isEmpty {
-                Text(feedTab == 0 ? "Noch nichts geöffnet." : "Noch nichts erstellt.")
+                Text(feedCreated ? "Noch nichts erstellt." : "Noch nichts geöffnet.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.textSoft)
                     .padding(.horizontal, 4)

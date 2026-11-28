@@ -68,7 +68,7 @@ struct CalendarScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScreenHeader(title: "Termine", openSearch: openSearch, openSettings: openSettings) {
+            ScreenHeader(title: "Termine", openSearch: openSearch, openSettings: openSettings, eyebrow: {
                 HStack(spacing: 10) {
                     Button { showMonthPicker = true } label: {
                         HStack(spacing: 4) {
@@ -91,7 +91,7 @@ struct CalendarScreen: View {
                         .buttonStyle(.glass)
                     }
                 }
-            }
+            })
 
             Picker("Ansicht", selection: $filter) {
                 ForEach(CalFilter.allCases) { Text($0.label).tag($0) }

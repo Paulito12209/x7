@@ -4,7 +4,7 @@ import PhotosUI
 import UIKit
 
 /// Kontakte-Reiter: eigene Kontaktliste der App (Name, Aliase, Geburtstag, Hintergrundbild).
-/// Plus-Menü: neu anlegen, aus Apple-Kontakte übernehmen, Fotos/Geburtstage abgleichen (siehe ContactImport.swift).
+/// Neu anlegen über den Composer; Menü „Importieren“: aus Apple-Kontakte übernehmen, Fotos/Geburtstage abgleichen (siehe ContactImport.swift).
 struct ContactsScreen: View {
     var openSearch: () -> Void = {}
     var openSettings: () -> Void = {}
@@ -26,11 +26,11 @@ struct ContactsScreen: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            ScreenHeader(title: "Kontakte", openSearch: openSearch, openSettings: openSettings)
+            ScreenHeader(title: "Kontakte", openSearch: openSearch, openSettings: openSettings, titleTrailing: { importMenu })
             searchRow
             ScrollView {
                 if visible.isEmpty {
-                    Text(contacts.isEmpty ? "Noch keine Kontakte. Lege mit + jemanden an oder übernimm Kontakte aus Apple-Kontakte." : "Nichts gefunden.")
+                    Text(contacts.isEmpty ? "Noch keine Kontakte. Lege unten im Composer jemanden an oder übernimm Kontakte aus Apple-Kontakte." : "Nichts gefunden.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSoft)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -77,29 +77,28 @@ struct ContactsScreen: View {
             .frame(height: 44)
             .glassEffect(.regular, in: .capsule)
 
-            Menu {
-                Button("Neuer Kontakt", systemImage: "person.badge.plus", action: addContact)
-                Button("Aus Apple-Kontakte übernehmen", systemImage: "person.crop.circle.badge.plus", action: importContacts)
-                if contacts.contains(where: { $0.cnIdentifier != nil }) {
-                    Button("Fotos & Geburtstage abgleichen", systemImage: "arrow.triangle.2.circlepath", action: syncContacts)
-                }
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Theme.text)
-                    .frame(width: 44, height: 44)
-                    .glassEffect(.regular.interactive(), in: .circle)
-            }
-            .accessibilityLabel("Kontakt hinzufügen")
         }
         .padding(.horizontal, Theme.margin)
     }
 
-    private func addContact() {
-        let c = Contact(name: "")
-        c.colorHex = Contact.palette[contacts.count % Contact.palette.count]
-        context.insert(c)
-        selected = c
+    /// Text-Button neben dem Titel: Import aus Apple-Kontakte (und Abgleich, sobald Kontakte importiert wurden).
+    private var importMenu: some View {
+        Menu {
+            Button("Aus Apple-Kontakte übernehmen", systemImage: "person.crop.circle.badge.plus", action: importContacts)
+            if contacts.contains(where: { $0.cnIdentifier != nil }) {
+                Button("Fotos & Geburtstage abgleichen", systemImage: "arrow.triangle.2.circlepath", action: syncContacts)
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "person.crop.circle.badge.plus")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("Importieren")
+                    .font(.system(size: 15, weight: .medium))
+            }
+            .foregroundStyle(Theme.textMuted)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Aus Apple-Kontakte importieren")
     }
 
     private func importContacts() {

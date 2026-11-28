@@ -63,9 +63,10 @@ struct AppRoot: View {
             ComposerBar(type: tab.defaultEntry, onSubmit: { type, text in
                 QuickCapture.save(type: type, text: text, in: context)
             }, onSubmitDetailed: { QuickCapture.save($0, in: context) },
-               isActive: $composerActive, showDate: $showDate, date: $draftDate, hasTime: $draftHasTime, keyboardTick: keyboardTick)
+               isActive: $composerActive, showDate: $showDate, date: $draftDate, hasTime: $draftHasTime, keyboardTick: keyboardTick,
+               contactMode: tab == .contacts, onSubmitContact: { QuickCapture.saveContact(name: $0, in: context) })
             .padding(.horizontal, 12)
-            .background(alignment: .top) { ComposerFade(tab: tab) }
+            .background(alignment: .top) { ComposerFade(tab: tab, bottomDistance: BottomNav.composerBottom - 8) }
             // Ohne Tastatur: negativer Wert rückt den Composer näher an den Geräterand.
             // Mit Tastatur oder Datum-Panel: 8 pt über deren Oberkante. Die Tastatur-Safe-Area wird ignoriert,
             // der Abstand kommt immer aus der gemerkten Höhe -> beim Umschalten kein Springen.
@@ -141,33 +142,27 @@ extension AppRoot {
     }
 }
 
-/// Weicher Unterbau hinter dem Composer: Blur + Hintergrundfarbe, darüber die Reiterfarbe.
-/// Gemessen an der Composer-Höhe h:
-/// - 0 … 0,5 h: nur Blur-Unterbau, Deckkraft 0 % → `midOpacity`, keine Farbe.
-/// - 0,5 … 1 h: Blur weiter bis `bottomOpacity`; zusätzlich Farbverlauf von 0 % auf die volle Reiterfarbe.
-/// - darunter bis unter den Geräterand (Navigation): Blur `bottomOpacity` + volle Reiterfarbe (deckend).
+/// Composer-Container hinter dem Composer, zwei Ebenen übereinander:
+/// 1. Container (Blur, ohne Farbe): Deckkraft 0 % an der Oberkante des Composers, 50 % in seiner Mitte,
+///    95 % an seiner Unterkante und darunter bis zum Geräterand.
+/// 2. Farb-Wrapper (darüber, unter dem Composer): beginnt in der Mitte des Composers, volle Breite, bis zum Geräterand;
+///    Verlauf der Reiterfarbe (`tab.pair.fill`: Übersicht Dunkel-Silber, Termine Navy …) von 0 % auf 50 %.
 struct ComposerFade: View {
-    /// Reiter, dessen Farbe (`tab.pair.fill`) den Unterbau färbt.
     var tab: AppTab
+    /// Abstand Unterkante Composer-Rahmen → Geräterand (in Ruhe), damit die 60 % genau am Geräterand erreicht werden.
+    var bottomDistance: CGFloat
 
-    /// Stellschrauben
-    /// Deckkraft des Blur-Unterbaus in der Mitte des Composers.
+    // Stellschrauben
+    /// Blur-Deckkraft in der Mitte des Composers.
     private let midOpacity: Double = 0.5
-    /// Deckkraft des Blur-Unterbaus an der Unterkante des Composers und darunter.
+    /// Blur-Deckkraft an der Unterkante des Composers und darunter.
     private let bottomOpacity: Double = 0.95
-    /// Stärke der Reiterfarbe an der Unterkante und darunter (1 = volle Farbe, deckend).
-    private let colorStrength: Double = 1.0
+    /// Deckkraft der Reiterfarbe am Geräterand (oben im Wrapper 0 %).
+    private let colorOpacity: Double = 0.5
     /// Dauer der Farbüberblendung beim Reiterwechsel (Sekunden).
     private let colorFadeDuration: Double = 0.3
-    /// Höhe der Verlängerung unter dem Composer bis unter den Geräterand.
-    private let extensionHeight: CGFloat = 200
-
-    private var fadeMask: LinearGradient {
-        LinearGradient(stops: [.init(color: .clear, location: 0),
-                               .init(color: .black.opacity(midOpacity), location: 0.5), // color-check: ok (Maske, nur Alpha)
-                               .init(color: .black.opacity(bottomOpacity), location: 1)], // color-check: ok (Maske)
-                       startPoint: .top, endPoint: .bottom)
-    }
+    /// Sicherheitsverlängerung unter den Geräterand (z. B. beim Hochfahren mit der Tastatur).
+    private let overshoot: CGFloat = 200
 
     private var blurLayer: some View {
         ZStack {
@@ -176,24 +171,33 @@ struct ComposerFade: View {
         }
     }
 
+    private var fadeMask: LinearGradient {
+        LinearGradient(stops: [.init(color: .clear, location: 0),
+                               .init(color: .black.opacity(midOpacity), location: 0.5), // color-check: ok (Maske, nur Alpha)
+                               .init(color: .black.opacity(bottomOpacity), location: 1)], // color-check: ok (Maske)
+                       startPoint: .top, endPoint: .bottom)
+    }
+
     var body: some View {
         let fill = tab.pair.fill
         GeometryReader { geo in
             let h = geo.size.height
+            let wrapperHeight = h / 2 + bottomDistance
             ZStack(alignment: .top) {
+                // 1. Container: Blur-Verlauf über die Composer-Höhe …
                 blurLayer.mask(fadeMask).frame(height: h)
-                // Reiterfarbe: ab Mitte von 0 % bis volle Farbe an der Unterkante.
-                LinearGradient(stops: [.init(color: fill.opacity(0), location: 0.5),
-                                       .init(color: fill.opacity(colorStrength), location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: h)
-                // Verlängerung bis unter den unteren Geräterand: Blur + volle Reiterfarbe.
-                ZStack {
-                    blurLayer.opacity(bottomOpacity)
-                    fill.opacity(colorStrength)
+                // … und darunter 95 % bis unter den Geräterand.
+                blurLayer.opacity(bottomOpacity)
+                    .frame(height: bottomDistance + overshoot)
+                    .offset(y: h)
+                // 2. Farb-Wrapper: ab Composer-Mitte, 0 % → 50 % am Geräterand, darunter 50 %.
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [fill.opacity(0), fill.opacity(colorOpacity)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: wrapperHeight)
+                    fill.opacity(colorOpacity).frame(height: overshoot)
                 }
-                .frame(height: extensionHeight)
-                .offset(y: h)
+                .offset(y: h / 2)
             }
         }
         .animation(.easeInOut(duration: colorFadeDuration), value: tab)
@@ -225,6 +229,16 @@ enum QuickCapture {
             n.contact = d.contact
             context.insert(n)
         }
+    }
+
+    /// Legt einen Kontakt mit dem Namen an (Reihenfolge der Farbe wie bisher nach Anzahl).
+    static func saveContact(name: String, in context: ModelContext) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        let count = (try? context.fetchCount(FetchDescriptor<Contact>())) ?? 0
+        let c = Contact(name: n)
+        c.colorHex = Contact.palette[count % Contact.palette.count]
+        context.insert(c)
     }
 
     static func save(type: EntryType, text: String, in context: ModelContext) {

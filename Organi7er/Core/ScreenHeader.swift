@@ -2,11 +2,16 @@ import SwiftUI
 
 /// Kopf wie in der Android-App: oben Logo "7" links, rechts Such-Pille und Einstellungs-Knopf (beide Liquid Glass),
 /// darunter groß der Seitentitel, optional mit kleiner Zeile (eyebrow) darüber.
-struct ScreenHeader<Eyebrow: View>: View {
+struct ScreenHeader<Eyebrow: View, TitleTrailing: View>: View {
     let title: String
     var openSearch: () -> Void = {}
     var openSettings: () -> Void = {}
     @ViewBuilder var eyebrow: () -> Eyebrow
+    /// Rechts auf Höhe des Titels (z. B. Jahr, Sortieren). Standard: nichts.
+    @ViewBuilder var titleTrailing: () -> TitleTrailing
+
+    /// Abstand Kopfzeile → Titel (ohne Eyebrow), global gleich.
+    static var titleGap: CGFloat { 28 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -28,11 +33,17 @@ struct ScreenHeader<Eyebrow: View>: View {
                     }
                 }
             }
-            eyebrow().padding(.top, 14)
-            Text(title)
-                .font(.system(size: 40, weight: .semibold)).tracking(-1.4)
-                .foregroundStyle(Theme.text)
-                .padding(.top, 14)
+            // Mit Eyebrow (z. B. Monat im Kalender) bleibt der alte Abstand, sonst überall 28 pt.
+            let hasEyebrow = Eyebrow.self != EmptyView.self
+            if hasEyebrow { eyebrow().padding(.top, 14) }
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(title)
+                    .font(.system(size: 40, weight: .semibold)).tracking(-1.4)
+                    .foregroundStyle(Theme.text)
+                Spacer(minLength: 0)
+                titleTrailing()
+            }
+            .padding(.top, hasEyebrow ? 14 : Self.titleGap)
         }
         .padding(.horizontal, Theme.margin).padding(.top, 8)
     }
@@ -67,8 +78,21 @@ private struct HeaderProfileAvatar: View {
     }
 }
 
-extension ScreenHeader where Eyebrow == EmptyView {
+extension ScreenHeader where Eyebrow == EmptyView, TitleTrailing == EmptyView {
     init(title: String, openSearch: @escaping () -> Void = {}, openSettings: @escaping () -> Void = {}, onNew: (() -> Void)? = nil) {
-        self.init(title: title, openSearch: openSearch, openSettings: openSettings, eyebrow: { EmptyView() })
+        self.init(title: title, openSearch: openSearch, openSettings: openSettings, eyebrow: { EmptyView() }, titleTrailing: { EmptyView() })
+    }
+}
+
+extension ScreenHeader where TitleTrailing == EmptyView {
+    init(title: String, openSearch: @escaping () -> Void = {}, openSettings: @escaping () -> Void = {}, @ViewBuilder eyebrow: @escaping () -> Eyebrow) {
+        self.init(title: title, openSearch: openSearch, openSettings: openSettings, eyebrow: eyebrow, titleTrailing: { EmptyView() })
+    }
+}
+
+extension ScreenHeader where Eyebrow == EmptyView {
+    /// Mit Inhalt rechts neben dem Titel; Aufruf mit Label: `ScreenHeader(title:…, titleTrailing: { … })`.
+    init(title: String, openSearch: @escaping () -> Void = {}, openSettings: @escaping () -> Void = {}, @ViewBuilder titleTrailing: @escaping () -> TitleTrailing) {
+        self.init(title: title, openSearch: openSearch, openSettings: openSettings, eyebrow: { EmptyView() }, titleTrailing: titleTrailing)
     }
 }

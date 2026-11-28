@@ -43,6 +43,10 @@ struct ComposerBar: View {
     var hasTime: Binding<Bool> = .constant(false)
     /// Zähler von AppRoot: jede Erhöhung = „Tastatur zurückholen“ (Fertig/Entfernen im Datum-Panel).
     var keyboardTick: Int = 0
+    /// Kontakte-Reiter: nur Textfeld + Senden, legt per `onSubmitContact` einen Kontakt an.
+    /// Der gespeicherte Typ (`composerType`) bleibt unberührt.
+    var contactMode: Bool = false
+    var onSubmitContact: (String) -> Void = { _ in }
 
     private enum Field: Hashable { case title, details, link }
 
@@ -74,7 +78,11 @@ struct ComposerBar: View {
          showDate: Binding<Bool> = .constant(false),
          date: Binding<Date?> = .constant(nil),
          hasTime: Binding<Bool> = .constant(false),
-         keyboardTick: Int = 0) {
+         keyboardTick: Int = 0,
+         contactMode: Bool = false,
+         onSubmitContact: @escaping (String) -> Void = { _ in }) {
+        self.contactMode = contactMode
+        self.onSubmitContact = onSubmitContact
         self.hasTime = hasTime
         self.keyboardTick = keyboardTick
         self.type = type
@@ -98,7 +106,7 @@ struct ComposerBar: View {
 
     /// Im Titel erkannter Kontakt, sofern nicht abgelehnt.
     private var matchedContact: Contact? {
-        guard let c = ContactMatcher.match(in: text, contacts: contacts.filter { !rejectedContacts.contains($0.persistentModelID) })
+        guard !contactMode, let c = ContactMatcher.match(in: text, contacts: contacts.filter { !rejectedContacts.contains($0.persistentModelID) })
         else { return nil }
         return c
     }
@@ -113,9 +121,9 @@ struct ComposerBar: View {
         VStack(alignment: .leading, spacing: 10) {
             // Eingabezeile. Das Titel-Textfeld bleibt an derselben Stelle, damit der Fokus beim Umschalten erhalten bleibt.
             HStack(alignment: .center, spacing: 8) {
-                if !expanded { cameraButton }
+                if !expanded && !contactMode { cameraButton }
 
-                TextField("", text: $text, prompt: Text(listening ? "hört zu …" : entryType.placeholder).foregroundStyle(Theme.textSoft), axis: .vertical)
+                TextField("", text: $text, prompt: Text(listening ? "hört zu …" : (contactMode ? "Neuer Kontakt …" : entryType.placeholder)).foregroundStyle(Theme.textSoft), axis: .vertical)
                     .lineLimit(1...6)
                     .textFieldStyle(.plain)
                     .font(.body)
@@ -142,7 +150,7 @@ struct ComposerBar: View {
             }
 
             if expanded {
-                if showDetails || !details.isEmpty {
+                if !contactMode && (showDetails || !details.isEmpty) {
                     TextField("", text: $details, prompt: Text("Details …").foregroundStyle(Theme.textSoft), axis: .vertical)
                         .lineLimit(1...8)
                         .textFieldStyle(.plain)
@@ -153,7 +161,7 @@ struct ComposerBar: View {
                         .focused($field, equals: .details)
                         .padding(.horizontal, 6)
                 }
-                if showLink || !link.isEmpty {
+                if !contactMode && (showLink || !link.isEmpty) {
                     TextField("", text: $link, prompt: Text("https://…").foregroundStyle(Theme.textSoft))
                         .textFieldStyle(.plain)
                         .font(.subheadline)
@@ -174,6 +182,8 @@ struct ComposerBar: View {
         }
         .padding(expanded ? 14 : 6)
         .frame(minHeight: expanded ? 0 : 64) // Ruhehöhe: 56 + 8 pt
+        // Eigener Blur unter dem Glas: Überschriften dahinter werden weichgezeichnet statt verzerrt, der Platzhalter bleibt lesbar.
+        .background { shape.fill(.regularMaterial) }
         .glassEffect(.regular, in: shape)
         .animation(.smooth(duration: 0.3), value: expanded)
         .animation(.snappy, value: listening)
@@ -261,6 +271,10 @@ struct ComposerBar: View {
 
     private var toolRow: some View {
         HStack(spacing: 0) {
+            if contactMode {
+                Spacer(minLength: 4)
+                trailingButton
+            } else {
             plusMenu
             toolIcon("Details hinzufügen", icon: "text.alignleft", active: !details.isEmpty) {
                 showDetails.toggle()
@@ -280,6 +294,7 @@ struct ComposerBar: View {
             HStack(spacing: 10) { // Abstand zwischen Typ-Pille und Waveform/Senden
                 typeMenu
                 trailingButton
+            }
             }
         }
     }
@@ -335,7 +350,7 @@ struct ComposerBar: View {
 
     /// „Günther Geburtstag“: Ist der Geburtstag bekannt und noch kein Datum gesetzt, nächsten Geburtstag eintragen (ganztägig).
     private func suggestBirthdayIfNeeded() {
-        guard entryType != .note, date.wrappedValue == nil,
+        guard !contactMode, entryType != .note, date.wrappedValue == nil,
               let c = matchedContact, birthdaySuggestedFor != c.persistentModelID,
               ContactMatcher.mentionsBirthday(text),
               let next = c.nextBirthday(after: Date()) else { return }
@@ -393,10 +408,11 @@ struct ComposerBar: View {
     /// (Weiß auf Navy-Blau/Blau, Navy auf Gold). Volle Fläche statt getöntem Glas,
     /// weil getöntes Glas im Hellmodus aufhellt und Weiß dann unlesbar würde.
     private var sendPair: TokenPair {
+        if contactMode { return AppTab.contacts.pair }
         switch entryType {
-        case .event: AppTab.events.pair
-        case .task: AppTab.tasks.pair
-        case .note: AppTab.notes.pair
+        case .event: return AppTab.events.pair
+        case .task: return AppTab.tasks.pair
+        case .note: return AppTab.notes.pair
         }
     }
 
@@ -412,7 +428,7 @@ struct ComposerBar: View {
                 .frame(width: 44, height: 44)
                 .background(hasText ? sendPair.fill : Color.clear, in: Circle())
                 .glassEffect(.regular.interactive(), in: .circle)
-                .animation(.smooth(duration: 0.3), value: entryType) // Farbe wechselt weich mit der Kategorie
+                .animation(.smooth(duration: 0.3), value: contactMode ? EntryType.event : entryType) // Farbe wechselt weich mit der Kategorie
         }
         .buttonStyle(.plain)
         .accessibilityLabel(hasText ? "Senden" : (listening ? "Diktat stoppen" : "Brainstorm starten"))
@@ -432,7 +448,9 @@ struct ComposerBar: View {
         let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
         dictation.stop()
-        if let onSubmitDetailed {
+        if contactMode {
+            onSubmitContact(title)
+        } else if let onSubmitDetailed {
             onSubmitDetailed(ComposerDraft(
                 type: entryType,
                 title: title,

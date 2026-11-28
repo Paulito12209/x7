@@ -55,6 +55,10 @@ enum Theme {
     static let fillMuted = Color(light: 0xE6E9EE, dark: 0x26282D)
     static let onFillMuted = text                                   // 15,4 / 13,7
 
+    /// Pillen-Button ohne Rand: 10 % heller als `bg` (Dunkel: bg + 10 % Weiß). Schrift: `onFillPill`.
+    static let fillPill = Color(light: 0xFFFFFF, dark: 0x232324)
+    static let onFillPill = text                                    // Hell 17,6 / Dunkel ≈ 15,4
+
     /// Blau gefüllt (Auswahl, Planen, AM/PM aktiv, Fertig-Haken, Aufgaben).
     /// Dunkel 2563EB statt 3B82F6, damit Weiß ≥ 4,5 : 1 erreicht.
     static let fillAccent = Color(light: 0x1D4ED8, dark: 0x2563EB)
@@ -194,6 +198,7 @@ struct TokenPair {
 
     static let surface = TokenPair(fill: Theme.surface, on: Theme.onSurface)
     static let muted = TokenPair(fill: Theme.fillMuted, on: Theme.onFillMuted)
+    static let pill = TokenPair(fill: Theme.fillPill, on: Theme.onFillPill)
     static let accent = TokenPair(fill: Theme.fillAccent, on: Theme.onFillAccent)
     static let note = TokenPair(fill: Theme.fillNote, on: Theme.onFillNote)
     static let event = TokenPair(fill: Theme.fillEvent, on: Theme.onFillEvent)

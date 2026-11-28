@@ -2,17 +2,11 @@ import SwiftUI
 
 /// Untere Navigation: vier reine Icons ohne eigene Fläche, direkt auf dem weichen Unterbau (`ComposerFade`).
 /// Von links: Übersicht, Kalender, Chevron (Menü mit Aufgaben, Notizen, Kontakte), Einstellungen.
-/// Die Icons liegen auf der Reiterfarbe des Unterbaus (`tab.pair.fill`) und nutzen deshalb `tab.pair.on`:
-/// aktiv volle Deckkraft, inaktiv `inactiveOpacity`.
-/// Kontrast (WCAG), Icon-Farbe auf Reiterfarbe; Reiterfarben sind in Hell und Dunkel gleich, nur Aufgaben (accent) unterscheidet sich:
-///   Reiter          aktiv (voll)   inaktiv (70 %)
-///   Übersicht       8,0            4,9
-///   Termine         5,9            3,8
-///   Aufgaben hell   6,7            4,1
-///   Aufgaben dunkel 5,2            3,3   (schwächster Wert)
-///   Notizen         5,8            3,7
-///   Kontakte        5,4            3,5
-/// Aktiv überall >= 4,5 : 1, inaktiv (reines Icon) überall >= 3 : 1.
+/// Die Icons liegen auf dem Composer-Container (Blur 95 % auf Theme.bg) mit 60 % Reiterfarbe darüber:
+/// aktiv `Theme.text`, inaktiv `Theme.textMuted`. Kontrast (WCAG) am Geräterand, schwächster Reiter:
+///   dunkel: text ≥ 6,1 : 1, textMuted ≥ 3,6 : 1 (Notizen/Gold)
+///   hell:   text ≥ 6,1 : 1, textMuted ≥ 3,0 : 1 (Übersicht/Silber)
+/// Reine Icons brauchen ≥ 3 : 1. textSoft wäre zu schwach (dunkel Gold 2,3, hell Silber 1,8).
 struct BottomNav: View {
     @Binding var tab: AppTab
     var openSettings: () -> Void
@@ -26,9 +20,6 @@ struct BottomNav: View {
     static let composerGap: CGFloat = 16
     /// Abstand Geräterand → Unterkante des Composers.
     static var composerBottom: CGFloat { bottomGap + iconHeight + composerGap }
-
-    /// Deckkraft inaktiver Icons (siehe Kontrasttabelle oben; 0,7 hält überall >= 3 : 1).
-    private let inactiveOpacity: Double = 0.7
 
     @State private var haptic = 0
 
@@ -51,7 +42,7 @@ struct BottomNav: View {
     private func icon(_ name: String, active: Bool) -> some View {
         Image(systemName: name)
             .font(.system(size: 22, weight: active ? .semibold : .regular))
-            .foregroundStyle(tab.pair.on.opacity(active ? 1 : inactiveOpacity))
+            .foregroundStyle(active ? Theme.text : Theme.textMuted)
             .frame(maxWidth: .infinity, minHeight: Self.iconHeight)
             .contentShape(Rectangle())
     }
