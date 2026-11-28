@@ -6,6 +6,9 @@ struct BrainstormScreen: View {
     @Environment(\.modelContext) private var modelContext
     @State private var model: BrainstormViewModel
     @State private var showSave = false
+    /// Auto-Scroll folgt dem Gespräch; pausiert, sobald der Nutzer selbst nach oben scrollt.
+    @State private var autoFollow = true
+    @State private var userScrolling = false
 
     init(transcriber: any Transcriber = SpeechAnalyzerTranscriber(),
          speaker: any Speaker = AVSpeechSpeaker(),
@@ -70,7 +73,7 @@ struct BrainstormScreen: View {
         .preferredColorScheme(.dark)
         .task { model.start(container: modelContext.container) }
         .sheet(isPresented: $showSave) {
-            BrainstormSaveSheet(turns: model.turns) { showSave = false; dismiss() }
+            BrainstormSaveSheet(turns: model.chatTurns) { showSave = false; dismiss() }
         }
     }
 
@@ -84,12 +87,35 @@ struct BrainstormScreen: View {
                     if !model.liveText.isEmpty {
                         bubble(model.liveText, user: true, live: true).id("live")
                     }
+                    // Unsichtbarer Anker mit Abstand: die letzte Zeile liegt nie direkt am Rand.
+                    Color.clear.frame(height: 1)
+                        .padding(.bottom, 28)
+                        .id("bottom")
                 }
                 .padding(.horizontal, Theme.margin)
-                .padding(.vertical, 16)
+                .padding(.top, 16)
             }
-            .onChange(of: model.turns.count) { scrollEnd(proxy) }
-            .onChange(of: model.liveText) { scrollEnd(proxy) }
+            .defaultScrollAnchor(.bottom)
+            .onScrollPhaseChange { _, phase in
+                userScrolling = [.tracking, .interacting, .decelerating].contains(phase)
+            }
+            .onScrollGeometryChange(for: Bool.self) { geo in
+                geo.contentOffset.y + geo.containerSize.height >= geo.contentSize.height - 60
+            } action: { _, isAtBottom in
+                if isAtBottom { autoFollow = true }
+                else if userScrolling { autoFollow = false }   // Nutzer liest nach
+            }
+            .onChange(of: model.turns.count) { old, new in
+                // Neue Nutzeräußerung oder neue Antwort: wieder mitscrollen.
+                if new > old { autoFollow = true }
+                scrollEnd(proxy)
+            }
+            .onChange(of: model.turns.last?.text) { _, _ in scrollEnd(proxy) }
+            .onChange(of: model.liveText) { old, new in
+                if old.isEmpty && !new.isEmpty { autoFollow = true }
+                scrollEnd(proxy)
+            }
+            .onChange(of: model.speakingText) { _, _ in scrollEnd(proxy) }
             .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.06),
                                          .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom))
         }
@@ -97,10 +123,8 @@ struct BrainstormScreen: View {
     }
 
     private func scrollEnd(_ proxy: ScrollViewProxy) {
-        withAnimation(.smooth) {
-            if !model.liveText.isEmpty { proxy.scrollTo("live", anchor: .bottom) }
-            else if let last = model.turns.last { proxy.scrollTo(last.id, anchor: .bottom) }
-        }
+        guard autoFollow else { return }
+        withAnimation(.smooth) { proxy.scrollTo("bottom", anchor: .bottom) }
     }
 
     private func bubble(_ text: String, user: Bool, live: Bool = false) -> some View {

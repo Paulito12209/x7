@@ -2,11 +2,19 @@ import SwiftUI
 import Observation
 import SwiftData
 
+/// Ein Eintrag im Chat-Verlauf der Anzeige. `id` bleibt stabil, `text` darf während
+/// einer Antwort wachsen (ChatTurn.id ist `let`, ein Ersetzen würde SwiftUI stören).
+struct DisplayTurn: Identifiable {
+    let id = UUID()
+    let role: ChatTurn.Role
+    var text: String
+}
+
 /// Steuert den Brainstorm: Transcriber → LLM → Speaker, mit Zustand für die UI.
 @MainActor @Observable
 final class BrainstormViewModel {
     private(set) var state: VoiceState = .idle
-    private(set) var turns: [ChatTurn] = []
+    private(set) var turns: [DisplayTurn] = []
     /// Laufende Äußerung des Nutzers (Live-Transkript).
     private(set) var liveText = ""
     /// Satz, den der Assistent gerade spricht.
@@ -36,6 +44,9 @@ final class BrainstormViewModel {
         self.llm = llm
         self.usesDefaultLLM = llm == nil
     }
+
+    /// Verlauf als ChatTurn für LLM und Zusammenfassung.
+    var chatTurns: [ChatTurn] { turns.map { ChatTurn(role: $0.role, text: $0.text) } }
 
     private func addNotice(_ text: String) {
         notice = [notice, text].compactMap { $0 }.joined(separator: "\n")
@@ -82,7 +93,7 @@ final class BrainstormViewModel {
         responseTask = Task { [weak self] in
             guard let self else { return }
             let text = self.greeting
-            self.turns.append(ChatTurn(role: .assistant, text: text))
+            self.turns.append(DisplayTurn(role: .assistant, text: text))
             await self.say(text)
             if !Task.isCancelled { self.state = .listening }
         }
@@ -110,7 +121,7 @@ final class BrainstormViewModel {
         if state == .speaking || state == .thinking { interrupt() }
         if update.isFinal {
             liveText = ""
-            turns.append(ChatTurn(role: .user, text: text))
+            turns.append(DisplayTurn(role: .user, text: text))   // Nutzer zuerst anhängen
             respond(to: text)
         } else {
             liveText = text
@@ -123,18 +134,20 @@ final class BrainstormViewModel {
         stopFillers()
         guard let llm else { state = .listening; return }
         state = .thinking
-        let history = turns
-        currentAssistantID = nil
+        let history = chatTurns
         startFillers(wordCount: text.split(separator: " ").count)
         responseTask = Task { [weak self] in
             guard let self else { return }
             var reply = ""
+            // Eigene ID pro Antwort: nil am Anfang, Eintrag erst beim ersten Satz.
+            var assistantID: UUID?
             do {
                 for try await sentence in llm.respond(to: text, history: history, userName: self.userName) {
                     if Task.isCancelled { return }
                     await self.cancelFillers()
+                    if Task.isCancelled { return }
                     reply += (reply.isEmpty ? "" : " ") + sentence
-                    self.upsertAssistant(reply)
+                    assistantID = self.showAssistant(reply, id: assistantID)
                     await self.say(sentence)
                 }
             } catch {
@@ -177,17 +190,15 @@ final class BrainstormViewModel {
         await task.value
     }
 
-    private var currentAssistantID: UUID?
-    private func upsertAssistant(_ text: String) {
-        if let id = currentAssistantID, let i = turns.firstIndex(where: { $0.id == id }) {
-            let turn = ChatTurn(role: .assistant, text: text)   // id ist `let`: Turn ersetzen
-            turns[i] = turn
-            currentAssistantID = turn.id
-        } else {
-            let turn = ChatTurn(role: .assistant, text: text)
-            currentAssistantID = turn.id
-            turns.append(turn)
+    /// Schreibt den bisherigen Antworttext in denselben Eintrag; legt ihn beim ersten Mal an.
+    private func showAssistant(_ text: String, id: UUID?) -> UUID {
+        if let id, let i = turns.firstIndex(where: { $0.id == id }) {
+            turns[i].text = text
+            return id
         }
+        let turn = DisplayTurn(role: .assistant, text: text)
+        turns.append(turn)
+        return turn.id
     }
 
     private func say(_ text: String) async {
@@ -200,7 +211,6 @@ final class BrainstormViewModel {
     func interrupt() {
         stopFillers()
         responseTask?.cancel()
-        currentAssistantID = nil
         speakingText = ""
         Task { await speaker.stop() }
         if state != .idle { state = .listening }
