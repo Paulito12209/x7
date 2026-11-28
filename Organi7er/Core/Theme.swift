@@ -76,6 +76,10 @@ enum Theme {
     static let fillSilver = Color(hex: 0x4B5159)
     static let onFillSilver = Color.white                           // 8,0
 
+    /// Kontakte-Reiter (Grün). 0x2F8F5B wäre mit Weiß nur 4,0 : 1, daher etwas dunkler.
+    static let fillContact = Color(hex: 0x25784C)
+    static let onFillContact = Color.white                          // 5,4
+
     /// Umgekehrt zum Modus (Logo-Kachel): hell = dunkle Kachel, dunkel = helle Kachel.
     static let fillInverse = text
     static let onFillInverse = bg                                   // 17,3 / 18,3
@@ -157,6 +161,18 @@ enum Theme {
         return UInt32(digits, radix: 16).map { Color(hex: $0) } ?? textAccent
     }
 
+    /// Schrift/Icon auf einer vom Nutzer gewählten Farbfläche (z. B. Kontakt-Avatar):
+    /// Weiß oder Navy, je nachdem was mehr Kontrast bringt (WCAG-Luminanz).
+    static func onUserColor(hex: String) -> Color {
+        let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        guard let v = UInt32(digits, radix: 16) else { return Color.white }
+        func lin(_ c: UInt32) -> Double { let x = Double(c) / 255; return x <= 0.03928 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
+        let l = 0.2126 * lin(v >> 16 & 0xFF) + 0.7152 * lin(v >> 8 & 0xFF) + 0.0722 * lin(v & 0xFF)
+        let navyL = 0.0109   // 0x061B3A
+        let white = 1.05 / (l + 0.05), navy = (l + 0.05) / (navyL + 0.05)
+        return white >= navy ? Color.white : Color(hex: 0x061B3A)
+    }
+
     // MARK: Deko (nur Verläufe/Leuchten, nie hinter Schrift ohne Glas/Fläche)
 
     static let decoRainbow: [Color] = [Color(hex: 0xFF4FA3), Color(hex: 0x8B5CF6), Color(hex: 0x3B82F6),
@@ -183,6 +199,7 @@ struct TokenPair {
     static let event = TokenPair(fill: Theme.fillEvent, on: Theme.onFillEvent)
     static let gold = TokenPair(fill: Theme.fillGold, on: Theme.onFillGold)
     static let silver = TokenPair(fill: Theme.fillSilver, on: Theme.onFillSilver)
+    static let contact = TokenPair(fill: Theme.fillContact, on: Theme.onFillContact)
     static let inverse = TokenPair(fill: Theme.fillInverse, on: Theme.onFillInverse)
     static let paper = TokenPair(fill: Theme.paper, on: Theme.onPaper)
 }

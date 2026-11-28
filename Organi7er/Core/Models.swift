@@ -40,6 +40,7 @@ enum EntryType: String, CaseIterable, Identifiable {
     var isBirthday: Bool = false
     var link: String = ""
     @Attribute(.externalStorage) var imageData: Data?
+    var contact: Contact?
     var createdAt: Date = Date()
     init(title: String, start: Date? = nil, end: Date? = nil, location: String = "", calendarName: String = "Arbeit", status: Status = .active) {
         self.title = title; self.start = start; self.end = end; self.location = location
@@ -58,6 +59,7 @@ enum EntryType: String, CaseIterable, Identifiable {
     var listName: String = ""
     var focused: Bool = false
     var openedAt: Date?
+    var contact: Contact?
     var createdAt: Date = Date()
     init(title: String, dueAt: Date? = nil, priority: Priority = .normal, status: Status = .active) {
         self.title = title; self.dueAt = dueAt; self.priority = priority; self.status = status
@@ -72,8 +74,65 @@ enum EntryType: String, CaseIterable, Identifiable {
     @Attribute(.externalStorage) var imageData: [Data] = []
     var focused: Bool = false
     var openedAt: Date?
+    var contact: Contact?
     var createdAt: Date = Date()
     init(title: String, body: String = "", status: Status = .active) {
         self.title = title; self.body = body; self.status = status
+    }
+}
+
+/// Person, mit der Termine, Aufgaben und Notizen verknüpft werden können („Günther besuchen“).
+/// Funktioniert ohne Zugriff auf Apple-Kontakte. `cnIdentifier` ist nur gesetzt, wenn der Kontakt von dort übernommen wurde.
+@Model final class Contact {
+    var name: String
+    /// Weitere Namen für die Erkennung im Composer, z. B. „Mama“, „Mutti“.
+    var aliases: [String] = []
+    /// Verknüpfung mit Apple-Kontakte (CNContact.identifier), falls importiert.
+    var cnIdentifier: String?
+    /// Geburtstag; ohne bekanntes Jahr steht das Jahr auf 1604 (wie bei Apple) und `birthdayHasYear` ist false.
+    var birthday: Date?
+    var birthdayHasYear: Bool = true
+    /// Ersatzfarbe für Karten, wenn kein Bild vorhanden ist.
+    var colorHex: String = "3F63A8"
+    /// Profilfoto aus Apple-Kontakte (wird beim Abgleich aktualisiert).
+    @Attribute(.externalStorage) var photoData: Data?
+    /// Eigenes Hintergrundbild aus der Fotomediathek. Hat Vorrang vor `photoData` und wird nie überschrieben.
+    @Attribute(.externalStorage) var backgroundData: Data?
+    var note: String = ""
+    var createdAt: Date = Date()
+
+    @Relationship(deleteRule: .nullify, inverse: \Event.contact) var events: [Event] = []
+    @Relationship(deleteRule: .nullify, inverse: \TaskItem.contact) var tasks: [TaskItem] = []
+    @Relationship(deleteRule: .nullify, inverse: \Note.contact) var notes: [Note] = []
+
+    init(name: String, aliases: [String] = []) { self.name = name; self.aliases = aliases }
+
+    /// Bild für Karten: eigenes Hintergrundbild, sonst Kontaktfoto.
+    var cardImageData: Data? { backgroundData ?? photoData }
+    var initials: String {
+        name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
+    }
+    var color: Color { Theme.userColor(hex: colorHex) }
+    /// Schrift/Icon auf `color` (Weiß oder Navy, je nach Kontrast).
+    var onColor: Color { Theme.onUserColor(hex: colorHex) }
+
+    /// Farben zur Auswahl für neue Kontakte.
+    static let palette = ["3F63A8", "B8901F", "2F8F5B", "A8483F", "7A4FB0", "3F8FA8", "8A6A4A"]
+}
+
+extension Contact {
+    /// Nächster Geburtstag ab `date` (Beginn des Tages), unabhängig vom Geburtsjahr.
+    func nextBirthday(after date: Date) -> Date? {
+        guard let birthday else { return nil }
+        let cal = Calendar.current
+        let md = cal.dateComponents([.month, .day], from: birthday)
+        return cal.nextDate(after: cal.startOfDay(for: date).addingTimeInterval(-1), matching: md, matchingPolicy: .nextTime)
+    }
+
+    /// Tage bis zum nächsten Geburtstag (0 = heute).
+    func daysUntilBirthday(from date: Date) -> Int? {
+        guard let next = nextBirthday(after: date) else { return nil }
+        let cal = Calendar.current
+        return cal.dateComponents([.day], from: cal.startOfDay(for: date), to: next).day
     }
 }
