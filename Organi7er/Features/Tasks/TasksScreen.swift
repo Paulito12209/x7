@@ -313,11 +313,15 @@ struct TasksScreen: View {
 private struct TskTag: View {
     let text: String
     let color: Color
+    /// Liegt auf einem Foto → `mediaTag` statt farbigem Tag.
+    var onImage = false
 
     var body: some View {
-        Text(text)
-            .font(.caption2.weight(.semibold))
-            .tokenTag(color)
+        if onImage {
+            Text(text).font(.caption2.weight(.semibold)).mediaTag()
+        } else {
+            Text(text).font(.caption2.weight(.semibold)).tokenTag(color)
+        }
     }
 }
 
@@ -329,6 +333,9 @@ private struct TskRow: View {
     let count: Int
     let onComplete: () -> Void
     let onOpen: () -> Void
+
+    /// Verknüpfter Kontakt mit Bild → Bild als Hintergrund, Schrift `onMedia` (in beiden Modi gleich).
+    private var onImage: Bool { task.contact?.cardImageData != nil }
 
     private var isOverdue: Bool {
         guard let due = task.dueAt else { return false }
@@ -356,7 +363,7 @@ private struct TskRow: View {
             Button(action: onComplete) {
                 Image(systemName: "circle")
                     .font(.title2)
-                    .foregroundStyle(Theme.textSoft)
+                    .foregroundStyle(onImage ? Theme.onMedia : Theme.textSoft)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Als erledigt markieren")
@@ -365,18 +372,22 @@ private struct TskRow: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(task.title)
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(Theme.text)
+                        .foregroundStyle(onImage ? Theme.onMedia : Theme.text)
                         .lineLimit(2)
                     if !meta.isEmpty {
                         Text(meta)
                             .font(.subheadline)
-                            .foregroundStyle(isOverdue ? Theme.textDanger : Theme.textMuted)
+                            .foregroundStyle(onImage ? Theme.onMedia.opacity(0.85) : (isOverdue ? Theme.textDanger : Theme.textMuted))
                             .lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
+                if let c = task.contact {
+                    ContactAvatar(contact: c, size: 28)
+                        .overlay(Circle().stroke(Theme.onMedia.opacity(onImage ? 0.7 : 0), lineWidth: 1.5))
+                }
                 if let sub = task.subStatus {
-                    TskTag(text: sub.label, color: tskSubColor(sub))
+                    TskTag(text: sub.label, color: tskSubColor(sub), onImage: onImage)
                 } else if task.priority == .high {
                     Circle().fill(Theme.iconNote).frame(width: 8, height: 8)
                 }
@@ -387,7 +398,10 @@ private struct TskRow: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-        .background(Theme.surface, in: tskGroupShape(index, count))
+        .background {
+            if let data = task.contact?.cardImageData { ContactBackdrop(data: data) } else { Theme.surface }
+        }
+        .clipShape(tskGroupShape(index, count))
     }
 }
 

@@ -359,11 +359,15 @@ private struct CalNowLine: View {
 private struct CalTag: View {
     let text: String
     let color: Color
+    /// Liegt auf einem Foto → `mediaTag` statt farbigem Tag.
+    var onImage = false
 
     var body: some View {
-        Text(text)
-            .font(.caption2.weight(.semibold))
-            .tokenTag(color)
+        if onImage {
+            Text(text).font(.caption2.weight(.semibold)).mediaTag()
+        } else {
+            Text(text).font(.caption2.weight(.semibold)).tokenTag(color)
+        }
     }
 }
 
@@ -426,10 +430,10 @@ private struct CalEventRow: View {
                                 .lineLimit(1)
                         }
                         if let sub = event.subStatus {
-                            CalTag(text: sub.label, color: calSubColor(sub))
+                            CalTag(text: sub.label, color: calSubColor(sub), onImage: onImage)
                         }
                         if event.isBirthday {
-                            CalTag(text: "Geburtstag", color: Theme.textNote)
+                            CalTag(text: "Geburtstag", color: Theme.textNote, onImage: onImage)
                         }
                     }
                 }

@@ -217,6 +217,15 @@ extension View {
             .padding(.vertical, 2)
             .background(ink.opacity(0.15), in: Capsule())
     }
+
+    /// Status-Tag auf einem Foto (z. B. Kontaktbild als Kartenhintergrund): weiße Schrift auf dunkler Kapsel,
+    /// in beiden Modi gleich. Auf dem abgedunkelten Foto ≥ 4,5 : 1.
+    func mediaTag() -> some View {
+        foregroundStyle(Theme.onMedia)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(Theme.mediaScrim.opacity(0.45), in: Capsule())
+    }
 }
 
 // MARK: - Farb-Initialisierer

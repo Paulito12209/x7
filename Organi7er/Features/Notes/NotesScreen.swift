@@ -255,6 +255,8 @@ struct NtNoteRow: View {
     let note: Note
     let shape: UnevenRoundedRectangle
     var draft = false
+    /// Verknüpfter Kontakt mit Bild → Bild als Hintergrund, Schrift `onMedia` (in beiden Modi gleich).
+    private var onImage: Bool { note.contact?.cardImageData != nil }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -262,7 +264,7 @@ struct NtNoteRow: View {
                 HStack(spacing: 6) {
                     Text(note.title.isEmpty ? "Ohne Titel" : note.title)
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(Theme.text)
+                        .foregroundStyle(onImage ? Theme.onMedia : Theme.text)
                         .lineLimit(1)
                     if note.focused {
                         Image(systemName: "flag.fill")
@@ -272,25 +274,34 @@ struct NtNoteRow: View {
                     if !note.imageData.isEmpty {
                         Image(systemName: "photo")
                             .font(.caption)
-                            .foregroundStyle(Theme.textSoft)
+                            .foregroundStyle(onImage ? Theme.onMedia.opacity(0.8) : Theme.textSoft)
                     }
                 }
                 if !note.body.isEmpty {
                     Text(note.body)
                         .font(.subheadline)
-                        .foregroundStyle(Theme.textMuted)
+                        .foregroundStyle(onImage ? Theme.onMedia.opacity(0.85) : Theme.textMuted)
                         .lineLimit(2)
                 }
             }
             Spacer(minLength: 8)
-            Text(draft ? ntAgo(note.createdAt) : note.createdAt.timeText)
-                .font(.caption)
-                .foregroundStyle(Theme.textSoft)
-                .monospacedDigit()
+            VStack(alignment: .trailing, spacing: 6) {
+                Text(draft ? ntAgo(note.createdAt) : note.createdAt.timeText)
+                    .font(.caption)
+                    .foregroundStyle(onImage ? Theme.onMedia.opacity(0.8) : Theme.textSoft)
+                    .monospacedDigit()
+                if let c = note.contact {
+                    ContactAvatar(contact: c, size: 26)
+                        .overlay(Circle().stroke(Theme.onMedia.opacity(onImage ? 0.7 : 0), lineWidth: 1.5))
+                }
+            }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: shape)
+        .background {
+            if let data = note.contact?.cardImageData { ContactBackdrop(data: data) } else { Theme.surface }
+        }
+        .clipShape(shape)
         .contentShape(shape)
     }
 }
