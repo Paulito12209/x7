@@ -40,7 +40,7 @@ Noch auf dem Gerät prüfen: ob `imageData` bei eingeschränktem Zugriff und üb
 
 ## Kontakte anlegen und importieren
 1. **Manuell:** Name, Aliase und Bild über den PhotosPicker.
-2. **Aus Apple-Kontakte:** `ContactAccessButton` bzw. `.contactAccessPicker` → ausgewählte Kontakte übernehmen (Name, Foto, Geburtstag, `cnIdentifier`).
+2. **Aus Apple-Kontakte** (umgesetzt in `Features/Contacts/ContactImport.swift`, Import über die System-Kontaktauswahl ohne Freigabe): `ContactAccessButton` bzw. `.contactAccessPicker` → ausgewählte Kontakte übernehmen (Name, Foto, Geburtstag, `cnIdentifier`).
 3. **Abgleich:** Beim App-Start und bei `CNContactStoreDidChange` werden Foto und Geburtstag über `cnIdentifier` aktualisiert. `backgroundData` wird dabei nie überschrieben.
 4. Optional: Geburtstage automatisch als `Event` mit `isBirthday = true` anlegen (das Feld gibt es schon).
 

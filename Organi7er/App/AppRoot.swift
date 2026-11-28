@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import Contacts
 
 /// Gerüst: Inhalt des gewählten Reiters, Edge Picker rechts, Composer unten.
 /// Kopfzeile (Titel + Glas-Pille oben rechts) zeichnet jeder Screen selbst über `ScreenHeader` (Core/ScreenHeader.swift).
@@ -86,7 +87,11 @@ struct AppRoot: View {
         .overlay { if !splashDone { SplashView { splashDone = true } } }
         .sheet(isPresented: $showSearch) { SearchScreen().appAppearance() }
         .sheet(isPresented: $showSettings) { SettingsScreen().appAppearance() }
-        .task { SampleData.seedIfNeeded(context) }
+        .task {
+            SampleData.seedIfNeeded(context)
+            ContactImport.sync(context) // nur mit Kontaktfreigabe, fragt nie selbst nach
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .CNContactStoreDidChange)) { _ in ContactImport.sync(context) }
         .animation(.smooth(duration: 0.25), value: showDate)
         .onChange(of: showDate) { _, new in
             // Panel → Tastatur: Composer kurz oben halten, bis keyboardWillShow eintrifft.

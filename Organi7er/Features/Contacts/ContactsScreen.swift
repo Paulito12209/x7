@@ -4,7 +4,7 @@ import PhotosUI
 import UIKit
 
 /// Kontakte-Reiter: eigene Kontaktliste der App (Name, Aliase, Geburtstag, Hintergrundbild).
-/// Kontakte werden hier angelegt (Plus-Knopf); später kommt der Import aus Apple-Kontakte dazu.
+/// Plus-Menü: neu anlegen, aus Apple-Kontakte übernehmen, Fotos/Geburtstage abgleichen (siehe ContactImport.swift).
 struct ContactsScreen: View {
     var openSearch: () -> Void = {}
     var openSettings: () -> Void = {}
@@ -13,6 +13,8 @@ struct ContactsScreen: View {
     @Query(sort: \Contact.name) private var contacts: [Contact]
     @State private var search = ""
     @State private var selected: Contact?
+    /// Kurze Rückmeldung nach Import/Abgleich.
+    @State private var notice: String?
 
     private var visible: [Contact] {
         let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -28,7 +30,7 @@ struct ContactsScreen: View {
             searchRow
             ScrollView {
                 if visible.isEmpty {
-                    Text(contacts.isEmpty ? "Noch keine Kontakte. Lege mit + jemanden an, z. B. „Mama“." : "Nichts gefunden.")
+                    Text(contacts.isEmpty ? "Noch keine Kontakte. Lege mit + jemanden an oder übernimm Kontakte aus Apple-Kontakte." : "Nichts gefunden.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSoft)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -51,6 +53,9 @@ struct ContactsScreen: View {
             .scrollIndicators(.hidden)
         }
         .sheet(item: $selected) { CtContactDetail(contact: $0).appAppearance() }
+        .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
     }
 
     private var searchRow: some View {
@@ -72,14 +77,20 @@ struct ContactsScreen: View {
             .frame(height: 44)
             .glassEffect(.regular, in: .capsule)
 
-            Button(action: addContact) {
+            Menu {
+                Button("Neuer Kontakt", systemImage: "person.badge.plus", action: addContact)
+                Button("Aus Apple-Kontakte übernehmen", systemImage: "person.crop.circle.badge.plus", action: importContacts)
+                if contacts.contains(where: { $0.cnIdentifier != nil }) {
+                    Button("Fotos & Geburtstage abgleichen", systemImage: "arrow.triangle.2.circlepath", action: syncContacts)
+                }
+            } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .frame(width: 44, height: 44)
                     .glassEffect(.regular.interactive(), in: .circle)
             }
-            .accessibilityLabel("Kontakt anlegen")
+            .accessibilityLabel("Kontakt hinzufügen")
         }
         .padding(.horizontal, Theme.margin)
     }
@@ -89,6 +100,22 @@ struct ContactsScreen: View {
         c.colorHex = Contact.palette[contacts.count % Contact.palette.count]
         context.insert(c)
         selected = c
+    }
+
+    private func importContacts() {
+        ContactImport.pick(into: context) { added in
+            if added > 0 { notice = added == 1 ? "1 Kontakt übernommen." : "\(added) Kontakte übernommen." }
+        }
+    }
+
+    private func syncContacts() {
+        Task {
+            if let n = await ContactImport.requestAndSync(context) {
+                notice = n == 0 ? "Alles aktuell." : "\(n) Kontakt(e) aktualisiert."
+            } else {
+                notice = "Ohne Zugriff auf Kontakte kein Abgleich. Du kannst ihn in den Einstellungen unter Apps › X7 › Kontakte erlauben."
+            }
+        }
     }
 
     /// Gemeinsame Kontur wie bei den Notizen: oben und unten rund, dazwischen schmale Fugen.

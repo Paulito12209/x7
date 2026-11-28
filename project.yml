@@ -25,6 +25,7 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_NSCameraUsageDescription: "Für Fotos im Composer."
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Für Fotos aus der Galerie."
+        INFOPLIST_KEY_NSContactsUsageDescription: "Damit X7 Fotos und Geburtstage deiner übernommenen Kontakte aktuell halten kann."
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Damit du X7 Gedanken laut diktieren und mit James brainstormen kannst."
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Damit du X7 Gedanken laut diktieren und mit James brainstormen kannst."
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
