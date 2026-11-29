@@ -542,7 +542,7 @@ private struct TskDoneRow: View {
 
 /// Aufgabe bearbeiten oder planen, wie Android. Ohne Datum bleibt sie Entwurf.
 /// Änderungen gelten erst mit „Speichern“ bzw. „Planen“.
-private struct TskSheet: View {
+struct TskSheet: View {
     let task: TaskItem
     let planning: Bool
     let listNames: [String]

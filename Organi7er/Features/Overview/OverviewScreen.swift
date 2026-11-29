@@ -4,7 +4,7 @@ import UIKit
 import AudioToolbox
 
 /// Übersicht, Port der Android-Übersicht (feature/overview): Kopf auf dunkler Punktlandschaft mit sieben Tageskarten,
-/// KW-Auswahl, „Im Fokus“ und „Zuletzt“. Daten per @Query. Einträge öffnen noch nichts, weil die Signatur keine Callbacks dafür hat.
+/// KW-Auswahl, „Im Fokus“ und „Zuletzt“. Daten per @Query. Einträge öffnen die bekannten Bearbeiten-Sheets (Termin, Aufgabe, Notiz).
 struct OverviewScreen: View {
     /// Ändert sich, wenn der Übersicht-Reiter erneut getippt wird: dann nach oben scrollen.
     var scrollToTopTick = 0
@@ -15,7 +15,12 @@ struct OverviewScreen: View {
     @Query private var tasks: [TaskItem]
     @Query private var notes: [Note]
     @Query(sort: \Contact.name) private var contacts: [Contact]
+    @Query private var calendarEntities: [CalendarEntity]
     @State private var openContact: Contact?
+    /// Geöffnete Einträge: je Typ ein eigenes Sheet, wie in Kalender, Aufgaben und Notizen.
+    @State private var openEvent: Event?
+    @State private var openTask: TaskItem?
+    @State private var openNote: Note?
 
     /// Gewählter Tag (Beginn des Tages). Die sieben Karten zeigen die Woche (Mo–So) dieses Tages.
     @State private var selected: Date = ovCal.startOfDay(for: .now)
@@ -82,6 +87,35 @@ struct OverviewScreen: View {
             }
         }
         .sheet(item: $openContact) { CtContactDetail(contact: $0).appAppearance() }
+        .sheet(item: $openEvent) { e in
+            CalEventSheet(event: e, planning: false, calendarNames: calendarNames).appAppearance()
+        }
+        .sheet(item: $openTask) { t in
+            TskSheet(task: t, planning: false, listNames: listNames).appAppearance()
+        }
+        .sheet(item: $openNote) { n in NtNoteDetail(note: n).appAppearance() }
+    }
+
+    // MARK: Öffnen
+
+    /// Kalendernamen wie im Kalender (gleiche Quelle, gleiche Vorgabe).
+    private var calendarNames: [String] {
+        let names = Set(calendarEntities.map(\.name) + events.map(\.calendarName))
+        return names.isEmpty ? calDefaultNames : names.sorted()
+    }
+
+    /// Listennamen wie im Aufgaben-Reiter.
+    private var listNames: [String] {
+        Array(Set(tasks.map(\.listName).filter { !$0.isEmpty })).sorted()
+    }
+
+    /// Öffnet einen Eintrag im Bearbeiten-Sheet und merkt sich „geöffnet“ für die Zeile „Zuletzt“.
+    private func open(_ ref: OvRef) {
+        switch ref {
+        case .event(let e): e.openedAt = .now; openEvent = e
+        case .task(let t): t.openedAt = .now; openTask = t
+        case .note(let n): n.openedAt = .now; openNote = n
+        }
     }
 
     // MARK: Kopf
@@ -100,7 +134,8 @@ struct OverviewScreen: View {
                         // Die große Karte bleibt ihr Tag, bis er aus dem Fenster fällt; dann der Randtag.
                         if selected < start { selected = start } else if selected > end { selected = end }
                     }
-                }
+                },
+                onOpen: { open($0) }
             )
             .padding(.horizontal, 8)
             .padding(.top, 16)
@@ -199,7 +234,10 @@ struct OverviewScreen: View {
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
-                        ForEach(items) { OvFocusCard(entry: $0) }
+                        ForEach(items) { e in
+                            Button { open(e.ref) } label: { OvFocusCard(entry: e) }
+                                .buttonStyle(OvPressStyle(radius: 22))
+                        }
                     }
                     .padding(.vertical, 4)
                 }
@@ -283,7 +321,7 @@ struct OverviewScreen: View {
                     .foregroundStyle(Theme.textSoft)
                     .padding(.horizontal, 4)
             } else {
-                OvFeedList(entries: list)
+                OvFeedList(entries: list, onOpen: { open($0) })
             }
         }
     }
@@ -353,6 +391,7 @@ struct OverviewScreen: View {
                 nextLabel: label,
                 nextTitle: title,
                 nextLink: raw.isEmpty ? nil : URL(string: raw),
+                nextRef: nextEvent.map { OvRef.event($0) } ?? openTask.map { OvRef.task($0) },
                 photo: nextEvent?.imageData,
                 birthday: dayEvents.contains { $0.isBirthday }
             )
@@ -360,16 +399,20 @@ struct OverviewScreen: View {
     }
 
     private func ovEvent(_ e: Event, today: Date) -> OvEntry {
-        let meta: String
+        var parts: [String]
         if let start = e.start {
             let day = ovDueLabel(start, today: today)
             let when = e.allDay ? day : "\(day), \(start.timeText)"
-            meta = (["Termin", when] + (e.location.isEmpty ? [] : [e.location])).joined(separator: " · ")
+            parts = ["Termin", when] + (e.location.isEmpty ? [] : [e.location])
         } else {
-            meta = "Termin · Entwurf"
+            parts = ["Termin", "Entwurf"]
         }
+        // Status als Text in der Metazeile statt als Pille.
+        if let sub = e.subStatus { parts.append(sub.label) }
+        let meta = parts.joined(separator: " · ")
         return OvEntry(
             id: e.persistentModelID,
+            ref: .event(e),
             type: .event,
             title: e.title.isEmpty ? "Ohne Titel" : e.title,
             meta: meta,
@@ -382,16 +425,19 @@ struct OverviewScreen: View {
     }
 
     private func ovTask(_ t: TaskItem, today: Date) -> OvEntry {
-        let meta: String
+        var parts: [String]
         if t.status == .done {
-            meta = "Aufgabe · erledigt"
+            parts = ["Aufgabe", "erledigt"]
         } else if let due = t.dueAt {
-            meta = "Aufgabe · fällig \(ovDueLabel(due, today: today))"
+            parts = ["Aufgabe", "fällig \(ovDueLabel(due, today: today))"]
         } else {
-            meta = "Aufgabe · Entwurf"
+            parts = ["Aufgabe", "Entwurf"]
         }
+        if t.status != .done, let sub = t.subStatus { parts.append(sub.label) }
+        let meta = parts.joined(separator: " · ")
         return OvEntry(
             id: t.persistentModelID,
+            ref: .task(t),
             type: .task,
             title: t.title.isEmpty ? "Ohne Titel" : t.title,
             meta: meta,
@@ -409,6 +455,7 @@ struct OverviewScreen: View {
         let title = !n.title.isEmpty ? n.title : (fallback.isEmpty ? "Ohne Titel" : fallback)
         return OvEntry(
             id: n.persistentModelID,
+            ref: .note(n),
             type: .note,
             title: title,
             meta: n.status == .draft ? "Notiz · Entwurf" : "Notiz",
@@ -508,6 +555,8 @@ private struct OvDay: Identifiable {
     let nextLabel: String
     let nextTitle: String
     let nextLink: URL?
+    /// Eintrag, der sich über den Pfeil oben rechts öffnet (nil = nichts zum Öffnen).
+    let nextRef: OvRef?
     /// Titelbild des nächsten Termins: füllt die große Karte.
     let photo: Data?
     let birthday: Bool
@@ -523,8 +572,16 @@ private struct OvWeek: Identifiable {
     var id: Date { start }
 }
 
+/// Verweis auf den Originaleintrag, damit die Übersicht ihn öffnen kann.
+private enum OvRef {
+    case event(Event)
+    case task(TaskItem)
+    case note(Note)
+}
+
 private struct OvEntry: Identifiable {
     let id: PersistentIdentifier
+    let ref: OvRef
     let type: EntryType
     let title: String
     let meta: String
@@ -629,6 +686,7 @@ private struct OvTileStack: View {
     let days: [OvDay]
     var onSelect: (Date) -> Void
     var onStep: (Int) -> Void
+    var onOpen: (OvRef) -> Void = { _ in }
 
     /// Gemessene Breite (ohne Seitenabstand), daraus wächst die große Karte.
     @State private var width: CGFloat = 374
@@ -644,7 +702,7 @@ private struct OvTileStack: View {
                 let isActive = i == active
                 let depth = abs(i - active)
                 let x = tileX(index: i, active: active, big: big, width: width)
-                OvDayTile(day: day, active: isActive, stripOnRight: i > active, strip: strip, depth: depth)
+                OvDayTile(day: day, active: isActive, stripOnRight: i > active, strip: strip, depth: depth, onOpen: onOpen)
                     .frame(width: isActive ? big : strip + overlap, height: big + 44)
                     .offset(x: x)
                     .zIndex(isActive ? 100 : Double(10 - depth))
@@ -684,6 +742,7 @@ private struct OvDayTile: View {
     let stripOnRight: Bool
     let strip: CGFloat
     let depth: Int
+    var onOpen: (OvRef) -> Void = { _ in }
 
     private let radius: CGFloat = 28
 
@@ -700,7 +759,7 @@ private struct OvDayTile: View {
         ZStack {
             fill(shape)
             if active {
-                OvBigTileContent(day: day)
+                OvBigTileContent(day: day, onOpen: onOpen)
             } else {
                 OvSmallTileContent(day: day, onRight: stripOnRight)
             }
@@ -757,6 +816,7 @@ private struct OvDayTile: View {
 
 private struct OvBigTileContent: View {
     let day: OvDay
+    var onOpen: (OvRef) -> Void = { _ in }
 
     var body: some View {
         let light = day.photo != nil
@@ -779,12 +839,28 @@ private struct OvBigTileContent: View {
                         .minimumScaleFactor(0.7)
                 }
                 Spacer(minLength: 0)
-                if let link = day.nextLink {
-                    Link(destination: link) {
-                        Image(systemName: "video.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                            .frame(width: 36, height: 36)
-                            .background(ink.opacity(0.14), in: Circle())
+                HStack(spacing: 8) {
+                    if let link = day.nextLink {
+                        Link(destination: link) {
+                            Image(systemName: "video.fill")
+                                .font(.system(size: 14, weight: .semibold))
+                                .frame(width: 44, height: 44)
+                                .background(ink.opacity(0.14), in: Circle())
+                                .overlay(Circle().stroke(ink.opacity(0.22), lineWidth: 1))
+                        }
+                    }
+                    // Pfeil oben rechts wie im Android-Vorbild: öffnet den Eintrag unten auf der Karte.
+                    if let ref = day.nextRef {
+                        Button { onOpen(ref) } label: {
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 18, weight: .semibold))
+                                .frame(width: 44, height: 44)
+                                .background(ink.opacity(0.14), in: Circle())
+                                .overlay(Circle().stroke(ink.opacity(0.22), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Eintrag öffnen")
+                        .accessibilityValue(day.nextTitle)
                     }
                 }
             }
@@ -1121,7 +1197,8 @@ private struct OvFocusCard: View {
             text(ink: Theme.text, soft: Theme.textSoft)
                 .frame(width: 148, height: 112, alignment: .topLeading)
                 .overlay(alignment: .topTrailing) { contactBadge }
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                // Ohne Bild kein Liquid Glass, sondern eine volle Fläche (Paar surface / text).
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
     }
 
@@ -1161,34 +1238,14 @@ private struct OvFocusCard: View {
 
 private struct OvFeedList: View {
     let entries: [OvEntry]
+    var onOpen: (OvRef) -> Void = { _ in }
 
     var body: some View {
-        // Einzelne Flächen: außen 16, innen 4 abgerundet, kleine Lücke dazwischen.
-        VStack(spacing: 2) {
-            ForEach(Array(entries.enumerated()), id: \.element.id) { i, entry in
-                let first = i == 0
-                let last = i == entries.count - 1
-                OvFeedRow(entry: entry)
-                    .background {
-                        if let data = entry.contact?.cardImageData { ContactBackdrop(data: data, dim: 0.7) }
-                    }
-                    .clipShape(
-                        UnevenRoundedRectangle(
-                            topLeadingRadius: first ? 16 : 4,
-                            bottomLeadingRadius: last ? 16 : 4,
-                            bottomTrailingRadius: last ? 16 : 4,
-                            topTrailingRadius: first ? 16 : 4
-                        )
-                    )
-                    .background(
-                        UnevenRoundedRectangle(
-                            topLeadingRadius: first ? 16 : 4,
-                            bottomLeadingRadius: last ? 16 : 4,
-                            bottomTrailingRadius: last ? 16 : 4,
-                            topTrailingRadius: first ? 16 : 4
-                        )
-                        .fill(Theme.surface)
-                    )
+        // Jede Zeile eine eigene, gleich hohe Kachel (iOS-Listenstil), 8 pt Abstand.
+        VStack(spacing: 8) {
+            ForEach(entries) { entry in
+                Button { onOpen(entry.ref) } label: { OvFeedRow(entry: entry) }
+                    .buttonStyle(OvPressStyle(radius: 22))
             }
         }
     }
@@ -1200,12 +1257,14 @@ private struct OvFeedRow: View {
     /// Zeile liegt auf dem (abgedunkelten) Kontaktbild → Schrift `onMedia`.
     private var onImage: Bool { entry.contact?.cardImageData != nil }
 
+    /// Metazeile: Art · Angaben · Status · Zeit, getrennt mit „•“. Status steht hier als Text (keine Pille).
+    private var metaLine: String {
+        let parts = entry.meta.components(separatedBy: " · ") + (entry.when.isEmpty ? [] : [entry.when])
+        return parts.joined(separator: " • ")
+    }
+
     var body: some View {
-        let parts = entry.meta.components(separatedBy: " · ")
-        let kind = parts.first ?? ""
-        let draft = parts.contains("Entwurf")
-        let rest = parts.dropFirst().filter { $0 != "Entwurf" }.joined(separator: " · ")
-        HStack(spacing: 12) {
+        HStack(spacing: 14) {
             if let c = entry.contact {
                 ContactAvatar(contact: c, size: 34)
             } else {
@@ -1215,35 +1274,41 @@ private struct OvFeedRow: View {
                     .frame(width: 34, height: 34)
                     .background(Theme.fillMuted, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(entry.title)
                     .font(.body.weight(.medium))
                     .foregroundStyle(onImage ? Theme.onMedia : Theme.text)
                     .lineLimit(1)
-                HStack(spacing: 6) {
-                    Text(rest.isEmpty ? kind : "\(kind) · \(rest)")
-                        .font(.footnote)
-                        .foregroundStyle(onImage ? Theme.onMedia.opacity(0.8) : Theme.textSoft)
-                        .lineLimit(1)
-                    if draft {
-                        Text("Entwurf")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(Theme.textMuted)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 1)
-                            .overlay(Capsule().stroke(Theme.textSoft.opacity(0.5), lineWidth: 1))
-                    }
-                }
+                Text(metaLine)
+                    .font(.subheadline)
+                    .foregroundStyle(onImage ? Theme.onMedia.opacity(0.8) : Theme.textSoft)
+                    .lineLimit(1)
             }
-            Spacer(minLength: 8)
-            Text(entry.when)
-                .font(.footnote)
-                .foregroundStyle(onImage ? Theme.onMedia.opacity(0.8) : Theme.textSoft)
-                .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+        .padding(.horizontal, 16)
+        // Feste Höhe: alle Kacheln gleich groß, egal wie lang Titel oder Meta sind.
+        .frame(maxWidth: .infinity, minHeight: 72, maxHeight: 72, alignment: .leading)
+        .background {
+            if let data = entry.contact?.cardImageData { ContactBackdrop(data: data, dim: 0.7) }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.surface))
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}
+
+/// Leichtes Abdunkeln beim Drücken, für Kacheln mit voller Fläche.
+private struct OvPressStyle: ButtonStyle {
+    let radius: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .overlay {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(Theme.text.opacity(configuration.isPressed ? 0.08 : 0))
+            }
+            .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
 

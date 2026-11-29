@@ -34,7 +34,7 @@ private func calSubColor(_ s: EventSubStatus) -> Color {
 }
 
 /// Standard-Kalender, falls noch keine angelegt sind (wie Android).
-private let calDefaultNames = ["Arbeit", "Privat", "Gesundheit"]
+let calDefaultNames = ["Arbeit", "Privat", "Gesundheit"]
 
 /// Entwurf-Planung: morgen 09:00.
 private func calTomorrowNine() -> Date {
@@ -506,7 +506,7 @@ private struct CalDraftRow: View {
 
 /// Termin bearbeiten oder planen (Entwurf -> aktiv), wie Android.
 /// Änderungen werden erst mit „Speichern“ bzw. „Planen“ übernommen. Abbrechen verwirft sie.
-private struct CalEventSheet: View {
+struct CalEventSheet: View {
     let event: Event
     let planning: Bool
     let calendarNames: [String]

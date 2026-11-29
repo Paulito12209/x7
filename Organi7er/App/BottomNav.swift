@@ -16,10 +16,10 @@ struct BottomNav: View {
     /// Reiter, die im Chevron-Menü liegen.
     static let more: [AppTab] = [.tasks, .notes, .contacts]
 
-    /// Maße: Symbolzeile 44 pt hoch, 20 pt bis zum Geräterand, 16 pt bis zur Unterkante des Composers.
+    /// Maße: Symbolzeile 44 pt hoch, 24 pt bis zum Geräterand, 20 pt bis zur Unterkante des Composers.
     static let iconHeight: CGFloat = 44
-    static let bottomGap: CGFloat = 20
-    static let composerGap: CGFloat = 16
+    static let bottomGap: CGFloat = 24
+    static let composerGap: CGFloat = 20
     /// Abstand Geräterand → Unterkante des Composers.
     static var composerBottom: CGFloat { bottomGap + iconHeight + composerGap }
 
