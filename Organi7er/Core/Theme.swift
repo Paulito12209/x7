@@ -33,6 +33,8 @@ enum Theme {
     static let text = Color(light: 0x0B1220, dark: 0xF4F7FB)        // 17,3 / 18,3 auf bg
     static let textMuted = Color(light: 0x3B475A, dark: 0xB3C2DB)   // 8,7 / 10,2
     static let textSoft = Color(light: 0x5B6878, dark: 0x8399BE)    // 5,3 / 6,4 (auf fillMuted 4,7 / 5,1)
+    /// Platzhalter im Composer: neutrales Grau (die anderen Schriftfarben sind bläulich). Auf Composer-Glas über bg (≈ #26272A / ≈ #F2F3F5):
+    static let textPlaceholder = Color(light: 0x666B74, dark: 0x8E939B) // 4,9 / 5,0
     /// Blau als Schrift/Link/Icon (auf Tag-Fläche 15 %: 5,3 / 5,7).
     static let textAccent = Color(light: 0x1D4ED8, dark: 0x60A5FA)  // 6,2 / 7,7
     /// Notiz-Gelb als Schrift (Tag, „Rückgängig“, Jetzt-Zeit). Dunkel = Notiz-Gelb.

@@ -4,8 +4,8 @@ enum AppTab: Int, CaseIterable, Identifiable {
     case overview, events, tasks, notes, contacts
     var id: Int { rawValue }
     var title: String { ["Übersicht", "Termine", "Aufgaben", "Notizen", "Kontakte"][rawValue] }
-    var icon: String { ["house", "calendar", "checklist", "doc.text", "person.2"][rawValue] }
-    var iconFilled: String { ["house.fill", "calendar", "checklist", "doc.text.fill", "person.2.fill"][rawValue] }
+    var icon: String { ["square.grid.2x2", "calendar", "checklist", "doc.text", "person.2"][rawValue] }
+    var iconFilled: String { ["square.grid.2x2.fill", "calendar", "checklist", "doc.text.fill", "person.2.fill"][rawValue] }
     /// Typ, den der Composer auf diesem Reiter vorauswählt.
     var defaultEntry: EntryType { [.note, .event, .task, .note, .event][rawValue] }
     /// Ausgangsfarbe je Reiter (Edge Picker und Composer-Verlauf).

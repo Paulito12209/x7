@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import UIKit
+import AudioToolbox
 
 /// Übersicht, Port der Android-Übersicht (feature/overview): Kopf auf dunkler Punktlandschaft mit sieben Tageskarten,
 /// KW-Auswahl, „Im Fokus“ und „Zuletzt“. Daten per @Query. Einträge öffnen noch nichts, weil die Signatur keine Callbacks dafür hat.
@@ -18,6 +19,8 @@ struct OverviewScreen: View {
 
     /// Gewählter Tag (Beginn des Tages). Die sieben Karten zeigen die Woche (Mo–So) dieses Tages.
     @State private var selected: Date = ovCal.startOfDay(for: .now)
+    /// Erster der sieben sichtbaren Tage. Beim KW-Tipp der Montag, beim Wischen über die Karten tageweise verschoben.
+    @State private var windowStart: Date = ovMonday(of: .now)
     /// Filter „Im Fokus“: nil = Alle.
     @State private var focusKind: EntryType?
     /// „Zuletzt“: true = zuletzt erstellt (Standard), false = zuletzt geöffnet.
@@ -67,7 +70,7 @@ struct OverviewScreen: View {
                         customizeButton
                     }
                     .padding(.horizontal, Theme.margin)
-                    .padding(.top, 34)
+                    .padding(.top, 30)
                     .padding(.bottom, 120)
                 }
             }
@@ -91,7 +94,11 @@ struct OverviewScreen: View {
                 onSelect: { day in withAnimation(.snappy) { selected = day } },
                 onStep: { n in
                     withAnimation(.snappy) {
-                        selected = ovCal.date(byAdding: .day, value: n, to: selected) ?? selected
+                        let start = ovCal.date(byAdding: .day, value: n, to: windowStart) ?? windowStart
+                        let end = ovCal.date(byAdding: .day, value: 6, to: start) ?? start
+                        windowStart = start
+                        // Die große Karte bleibt ihr Tag, bis er aus dem Fenster fällt; dann der Randtag.
+                        if selected < start { selected = start } else if selected > end { selected = end }
                     }
                 }
             )
@@ -99,16 +106,16 @@ struct OverviewScreen: View {
             .padding(.top, 16)
             OvWeekPicker(
                 weeks: weeks,
-                selectedMonday: ovMonday(of: selected),
+                windowStart: windowStart,
                 onSelect: { start in
                     let offset = ovWeekdayIndex(selected)
                     withAnimation(.snappy) {
+                        windowStart = start
                         selected = ovCal.date(byAdding: .day, value: offset, to: start) ?? start
                     }
                 }
             )
             .padding(.top, 18)
-            .padding(.bottom, 6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(alignment: .top) {
@@ -138,9 +145,12 @@ struct OverviewScreen: View {
                 ForEach((current - 3)...(current + 3), id: \.self) { Text(String($0)).tag($0) }
             }
         } label: {
-            DotMatrixText(text: String(year))
-                .padding(.vertical, 4)
+            // 17 pt hohe Ziffern ≈ 24-pt-Schrift. Oberkante bündig mit der Versalhöhe des 40-pt-Titels:
+            // Titel-Grundlinie liegt 11 pt unter der Punkt-Unterkante (40 pt Versalhöhe ≈ 28 − 17), plus 8 pt Tippfläche unten.
+            DotMatrixText(text: String(year), height: 17)
+                .padding(.leading, 8).padding(.vertical, 8)
                 .contentShape(Rectangle())
+                .alignmentGuide(.firstTextBaseline) { $0.height + 3 }
         }
         .accessibilityLabel("Jahr wählen")
         .accessibilityValue(String(year))
@@ -155,7 +165,10 @@ struct OverviewScreen: View {
         let maxDay = ovCal.range(of: .day, in: .month, for: first)?.count ?? 28
         c.day = min(ovCal.component(.day, from: selected), maxDay)
         guard let d = ovCal.date(from: c) else { return }
-        withAnimation(.snappy) { selected = ovCal.startOfDay(for: d) }
+        withAnimation(.snappy) {
+            selected = ovCal.startOfDay(for: d)
+            windowStart = ovMonday(of: selected)
+        }
     }
 
     // MARK: Abschnitte
@@ -277,11 +290,11 @@ struct OverviewScreen: View {
 
     // MARK: Daten
 
-    /// Sieben Tage um den gewählten Tag (3 links, gewählter in der Mitte, 3 rechts), mit Zählern und „Als Nächstes“.
+    /// Sieben Tage ab `windowStart`, mit Zählern und „Als Nächstes“.
     private func ovDays(now: Date, today: Date) -> [OvDay] {
         let activeEvents = events.filter { $0.status == .active && $0.subStatus != .cancelled && $0.start != nil }
-        return (-3...3).map { offset in
-            let day = ovCal.date(byAdding: .day, value: offset, to: selected) ?? selected
+        return (0...6).map { offset in
+            let day = ovCal.date(byAdding: .day, value: offset, to: windowStart) ?? windowStart
             let dayEnd = ovCal.date(byAdding: .day, value: 1, to: day) ?? day
             let isToday = ovCal.isDate(day, inSameDayAs: now)
 
@@ -468,7 +481,7 @@ private func ovAgo(_ at: Date, now: Date) -> String {
 
 private func ovWeeks(today: Date) -> [OvWeek] {
     let current = ovMonday(of: today)
-    return (-8...16).compactMap { w in
+    return (-160...160).compactMap { w in
         guard let start = ovCal.date(byAdding: .weekOfYear, value: w, to: current) else { return nil }
         let thursday = ovCal.date(byAdding: .day, value: 3, to: start) ?? start
         return OvWeek(start: start, number: ovCal.component(.weekOfYear, from: thursday), isCurrent: w == 0)
@@ -647,16 +660,18 @@ private struct OvTileStack: View {
             DragGesture(minimumDistance: 18).onEnded { v in
                 let dx = v.translation.width
                 if abs(dx) > 40 && abs(dx) > abs(v.translation.height) {
-                    onStep(dx < 0 ? 1 : -1)
+                    // Weg und Schwung bestimmen, wie viele Tage das Fenster springt (1 … 6).
+                    let n = max(1, min(6, Int((abs(v.predictedEndTranslation.width) / strip).rounded())))
+                    onStep(dx < 0 ? n : -n)
                 }
             }
         )
         .animation(.snappy, value: days[active].date)
     }
 
-    /// Die gewählte Karte steht mittig; links und rechts stapeln sich die schmalen Streifen der anderen Tage.
+    /// Die gewählte Karte steht an ihrer Stelle im Fenster; links und rechts stapeln sich die schmalen Streifen der anderen Tage.
     private func tileX(index i: Int, active: Int, big: CGFloat, width: CGFloat) -> CGFloat {
-        let activeX = (width - big) / 2
+        let activeX = strip * CGFloat(active)
         if i < active { return activeX - strip * CGFloat(active - i) }
         if i == active { return activeX }
         return activeX + big - overlap + strip * CGFloat(i - active - 1)
@@ -753,8 +768,7 @@ private struct OvBigTileContent: View {
                     HStack(alignment: .lastTextBaseline, spacing: 8) {
                         Text(day.weekday)
                             .font(.system(size: 28, weight: .medium))
-                        Text(day.number)
-                            .font(.system(size: 22, weight: .semibold, design: .monospaced))
+                        DotMatrixText(text: day.number, height: 15.5, color: ink)
                     }
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
@@ -815,8 +829,7 @@ private struct OvBadge: View {
                 .frame(width: 26, height: 26)
                 .background(Circle().fill(ink.opacity(0.14)))
                 .overlay(Circle().stroke(ink.opacity(0.3), lineWidth: 1))
-            Text("\(n)")
-                .font(.system(size: 15, weight: .semibold, design: .monospaced))
+            DotMatrixText(text: "\(n)", height: 10.5, color: ink)
         }
     }
 }
@@ -830,9 +843,7 @@ private struct OvSmallTileContent: View {
             Text(day.letter)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(Theme.textSoft)
-            Text(day.number)
-                .font(.system(size: 13, weight: .bold, design: .monospaced))
-                .foregroundStyle(day.isToday ? Theme.text : Theme.textMuted)
+            DotMatrixText(text: day.number, height: 9, color: day.isToday ? Theme.text : Theme.textMuted)
                 .padding(.top, 4)
             if day.isToday {
                 Circle()
@@ -860,9 +871,7 @@ private struct OvStackCount: View {
             Image(systemName: icon)
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.textSoft)
-            Text(n == 0 ? "-" : "\(n)")
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                .foregroundStyle(n == 0 ? Theme.textSoft : Theme.text)
+            DotMatrixText(text: n == 0 ? "-" : "\(n)", height: 7, color: n == 0 ? Theme.textSoft : Theme.text)
         }
     }
 }
@@ -871,31 +880,135 @@ private struct OvStackCount: View {
 
 private struct OvWeekPicker: View {
     let weeks: [OvWeek]
-    let selectedMonday: Date
+    /// Erster der sieben sichtbaren Tage. Liegt das Fenster über zwei Wochen, zeigt der Chip beide.
+    let windowStart: Date
     var onSelect: (Date) -> Void
 
-    @State private var scrollID: Date?
+    // Stellschrauben
+    /// Abstand der Zahlen untereinander (Mitte zu Mitte).
+    private static let step: CGFloat = 52
+    /// Geschätzte Breite einer zweistelligen Punktzahl (Höhe 10,5 pt).
+    private static let numberWidth: CGFloat = 17.5
+    /// Abstand Chip-Kante → nächste Zahl, als Anteil des normalen Abstands zwischen zwei Zahlen.
+    private static let chipGapFactor: CGFloat = 0.75
+    /// Halbe Breite des Chips mit nur einer Woche (Schätzwert für die Zeit des Ziehens).
+    private static let singleHalf: CGFloat = 48
+    private static let height: CGFloat = 38
+
     @State private var width: CGFloat = 390
+    /// Gemessene halbe Breite des Chips in Ruhe (eine oder zwei Wochen).
+    @State private var chipHalf: CGFloat = 48
+    @State private var dragging = false
+    @State private var dragX: CGFloat = 0
+    /// Mitte der Leiste (in Wochen) beim Start des Ziehens, damit sie sich während der Geste nicht ändert.
+    @State private var dragC0: CGFloat = 0
+    @State private var lastTick = Int.min
+    @State private var haptic = 0
+    @State private var settle: Task<Void, Never>?
+
+    private var gap: CGFloat { (Self.step - Self.numberWidth) * Self.chipGapFactor }
+    private func edge(_ half: CGFloat) -> CGFloat { half + gap + Self.numberWidth / 2 }
+
+    /// Indizes der Wochen, die das Fenster berührt (eine oder zwei).
+    private var windowIndices: [Int] {
+        let first = weeks.firstIndex { $0.start == ovMonday(of: windowStart) }
+        let endDay = ovCal.date(byAdding: .day, value: 6, to: windowStart) ?? windowStart
+        let last = weeks.firstIndex { $0.start == ovMonday(of: endDay) }
+        return [first, last].compactMap { $0 }.reduce(into: [Int]()) { if !$0.contains($1) { $0.append($1) } }
+    }
+    private var restCenter: CGFloat {
+        let i = windowIndices
+        guard let f = i.first, let l = i.last else { return 0 }
+        return (CGFloat(f) + CGFloat(l)) / 2
+    }
+    /// Mitte beim Ziehen in Wochen (Finger nach links = spätere Wochen).
+    private var dragCenter: CGFloat { dragC0 - dragX / Self.step }
+    private var dragIndex: Int { max(0, min(weeks.count - 1, Int(dragCenter.rounded()))) }
+    private var shownIndices: [Int] { dragging ? [dragIndex] : windowIndices }
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
-                ForEach(weeks) { w in
-                    weekItem(w)
-                }
+        ZStack {
+            ForEach(visibleIndices, id: \.self) { i in
+                numberButton(i)
             }
-            .scrollTargetLayout()
+            chip
         }
-        .scrollPosition(id: $scrollID, anchor: .center)
-        // So viel Rand, dass auch die erste und letzte Woche mittig stehen können.
-        .contentMargins(.horizontal, max(width / 2 - 36, 0), for: .scrollContent)
+        .frame(maxWidth: .infinity)
+        .frame(height: Self.height)
+        .contentShape(Rectangle())
         .mask(edgeMask)
-        .frame(height: 44)
+        .simultaneousGesture(drag)
+        .animation(.snappy, value: windowStart)
+        .animation(.snappy, value: dragging)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: { width = $0 })
-        .onAppear { scrollID = selectedMonday }
-        .onChange(of: selectedMonday) { _, new in
-            withAnimation(.snappy) { scrollID = new }
+        .sensoryFeedback(.selection, trigger: haptic)
+    }
+
+    // MARK: Layout
+
+    private var visibleIndices: [Int] {
+        let c = dragging ? dragCenter : restCenter
+        let mid = Int(c.rounded())
+        let r = Int(width / Self.step / 2) + 3
+        return Array(max(0, mid - r)...min(weeks.count - 1, mid + r))
+    }
+
+    /// x-Versatz einer Woche gegenüber der Mitte und Deckkraft.
+    private func place(_ i: Int) -> (x: CGFloat, opacity: Double) {
+        if dragging {
+            // Wie ein Rad: Abstand folgt dem Finger, nahe der Mitte weichen die Zahlen dem Chip aus und blenden aus.
+            let d = (CGFloat(i) - dragCenter) * Self.step
+            let a = abs(d)
+            let extra = edge(Self.singleHalf) - Self.step
+            let x = (a + extra * min(1, a / Self.step)) * (d < 0 ? -1 : 1)
+            let o = min(1, a / Self.step)
+            return (x, Double(o * o))
         }
+        let idx = windowIndices
+        guard let f = idx.first, let l = idx.last else { return (0, 0) }
+        if i < f { return (-(edge(chipHalf) + CGFloat(f - 1 - i) * Self.step), 1) }
+        if i > l { return (edge(chipHalf) + CGFloat(i - l - 1) * Self.step, 1) }
+        return (0, 0) // liegt im Chip
+    }
+
+    private func numberButton(_ i: Int) -> some View {
+        let w = weeks[i]
+        let p = place(i)
+        return Button {
+            tickOnce()
+            onSelect(w.start)
+        } label: {
+            DotMatrixText(text: "\(w.number)", height: 10.5, color: w.isCurrent ? Theme.text : Theme.textMuted)
+                .frame(width: 44, height: Self.height)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .offset(x: p.x)
+        .opacity(p.opacity)
+        .allowsHitTesting(p.opacity > 0.9 && !dragging)
+        .accessibilityLabel("Kalenderwoche \(w.number)")
+    }
+
+    /// Fester Chip in der Mitte: „KW 48“ oder „KW 48 · 49“. Liegt unten bündig am Kopf-Container.
+    private var chip: some View {
+        let nums = shownIndices.compactMap { weeks.indices.contains($0) ? weeks[$0].number : nil }
+        return HStack(spacing: 8) {
+            Text("KW")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Theme.textMuted)
+            ForEach(Array(nums.enumerated()), id: \.offset) { i, n in
+                if i > 0 { DotMatrixText(text: "-", height: 7, color: Theme.textMuted) }
+                DotMatrixText(text: "\(n)", height: 12, color: Theme.text)
+            }
+        }
+        .padding(.horizontal, 22)
+        .frame(height: Self.height)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: { if !dragging { chipHalf = $0 / 2 } })
+        .glassEffect(.regular.interactive(), in: OvTrapezoid())
+        .animation(.snappy, value: nums)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Kalenderwoche " + nums.map(String.init).joined(separator: " und "))
     }
 
     /// Die Wochen blenden links und rechts über 32 pt aus.
@@ -909,46 +1022,73 @@ private struct OvWeekPicker: View {
         ], startPoint: .leading, endPoint: .trailing)
     }
 
-    @ViewBuilder private func weekItem(_ w: OvWeek) -> some View {
-        let sel = w.start == selectedMonday
-        Button {
-            onSelect(w.start)
-        } label: {
-            if sel {
-                HStack(spacing: 8) {
-                    Text("KW")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Theme.textMuted)
-                    Text("\(w.number)")
-                        .font(.system(size: 17, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(Theme.text)
+    // MARK: Ziehen
+
+    private func tickOnce() {
+        haptic &+= 1
+        OvTick.play()
+    }
+
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { v in
+                settle?.cancel()
+                if !dragging {
+                    dragC0 = restCenter
+                    lastTick = Int(restCenter.rounded())
+                    dragging = true
                 }
-                .padding(.horizontal, 22)
-                .frame(height: 38)
-                .glassEffect(.regular.interactive(), in: OvTrapezoid())
-            } else {
-                Text("\(w.number)")
-                    .font(.system(size: 15, weight: .medium, design: .monospaced))
-                    .foregroundStyle(w.isCurrent ? Theme.text : Theme.textSoft)
-                    .padding(.horizontal, 10)
-                    .frame(height: 38)
+                dragX = v.translation.width
+                if dragIndex != lastTick { lastTick = dragIndex; tickOnce() }
             }
-        }
-        .buttonStyle(.plain)
-        .id(w.start)
-        .accessibilityLabel("Kalenderwoche \(w.number)")
+            .onEnded { v in
+                guard dragging else { return }
+                // Schwung: Zielwoche aus der vorhergesagten Endposition, höchstens 8 Wochen weiter.
+                let predicted = dragC0 - v.predictedEndTranslation.width / Self.step
+                let reach = max(dragCenter - 8, min(dragCenter + 8, predicted))
+                let target = max(0, min(weeks.count - 1, Int(reach.rounded())))
+                let from = dragIndex
+                settle = Task { @MainActor in
+                    let n = abs(target - from)
+                    withAnimation(.smooth(duration: 0.12 + 0.03 * Double(n))) {
+                        dragX = (dragC0 - CGFloat(target)) * Self.step
+                    }
+                    // Beim Auslaufen Woche für Woche klicken wie ein Rad.
+                    var k = from
+                    while k != target {
+                        try? await Task.sleep(for: .milliseconds(30))
+                        if Task.isCancelled { return }
+                        k += target > k ? 1 : -1
+                        lastTick = k
+                        tickOnce()
+                    }
+                    try? await Task.sleep(for: .milliseconds(120))
+                    if Task.isCancelled { return }
+                    dragging = false
+                    dragX = 0
+                    onSelect(weeks[target].start)
+                }
+            }
     }
 }
 
-/// Trapez für die gewählte KW: oben die kürzere, unten die längere Kante (wie in der Android-Vorlage).
+/// Klick-Ton beim Einrasten der KW-Leiste (Tastatur-Klick, folgt dem Stumm-Schalter).
+private enum OvTick {
+    static func play() { AudioServicesPlaySystemSound(1104) }
+}
+
+/// Trapez für die gewählte KW: oben die kürzere, unten die längere Kante, alle Ecken abgerundet.
 private struct OvTrapezoid: Shape {
     func path(in r: CGRect) -> Path {
         let d: CGFloat = 9
+        let tl = CGPoint(x: r.minX + d, y: r.minY), tr = CGPoint(x: r.maxX - d, y: r.minY)
+        let br = CGPoint(x: r.maxX, y: r.maxY), bl = CGPoint(x: r.minX, y: r.maxY)
         var p = Path()
-        p.move(to: CGPoint(x: r.minX + d, y: r.minY))
-        p.addLine(to: CGPoint(x: r.maxX - d, y: r.minY))
-        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
-        p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+        p.move(to: CGPoint(x: r.midX, y: r.minY))
+        p.addArc(tangent1End: tr, tangent2End: br, radius: 12)
+        p.addArc(tangent1End: br, tangent2End: bl, radius: 8)
+        p.addArc(tangent1End: bl, tangent2End: tl, radius: 8)
+        p.addArc(tangent1End: tl, tangent2End: tr, radius: 12)
         p.closeSubpath()
         return p
     }

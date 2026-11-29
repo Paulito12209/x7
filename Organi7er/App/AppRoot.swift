@@ -154,22 +154,20 @@ extension AppRoot {
 }
 
 /// Composer-Container hinter dem Composer, zwei Ebenen übereinander:
-/// 1. Container (Blur, ohne Farbe): Deckkraft 0 % an der Oberkante des Composers, 50 % in seiner Mitte,
-///    95 % an seiner Unterkante und darunter bis zum Geräterand.
+/// 1. Container (Blur, ohne Farbe): weicher Verlauf (Ease-Kurve, am Ende waagerecht, kein Knick) von 0 % an der
+///    Oberkante des Composers bis 95 % an seiner Unterkante, darunter 95 % bis zum Geräterand.
 /// 2. Farb-Wrapper (darüber, unter dem Composer): beginnt in der Mitte des Composers, volle Breite, bis zum Geräterand;
-///    Verlauf der Reiterfarbe (`tab.pair.fill`: Übersicht Dunkel-Silber, Termine Navy …) von 0 % auf 50 %.
+///    Verlauf der Reiterfarbe (`tab.pair.fill`: Übersicht Dunkel-Silber, Termine Navy …) von 0 % auf 40 %.
 struct ComposerFade: View {
     var tab: AppTab
-    /// Abstand Unterkante Composer-Rahmen → Geräterand (in Ruhe), damit die 60 % genau am Geräterand erreicht werden.
+    /// Abstand Unterkante Composer-Rahmen → Geräterand (in Ruhe), damit die Endwerte genau am Geräterand erreicht werden.
     var bottomDistance: CGFloat
 
     // Stellschrauben
-    /// Blur-Deckkraft in der Mitte des Composers.
-    private let midOpacity: Double = 0.5
-    /// Blur-Deckkraft an der Unterkante des Composers und darunter.
+    /// Blur-Deckkraft am Geräterand.
     private let bottomOpacity: Double = 0.95
     /// Deckkraft der Reiterfarbe am Geräterand (oben im Wrapper 0 %).
-    private let colorOpacity: Double = 0.5
+    private let colorOpacity: Double = 0.4
     /// Dauer der Farbüberblendung beim Reiterwechsel (Sekunden).
     private let colorFadeDuration: Double = 0.3
     /// Sicherheitsverlängerung unter den Geräterand (z. B. beim Hochfahren mit der Tastatur).
@@ -182,11 +180,13 @@ struct ComposerFade: View {
         }
     }
 
-    private var fadeMask: LinearGradient {
-        LinearGradient(stops: [.init(color: .clear, location: 0),
-                               .init(color: .black.opacity(midOpacity), location: 0.5), // color-check: ok (Maske, nur Alpha)
-                               .init(color: .black.opacity(bottomOpacity), location: 1)], // color-check: ok (Maske)
-                       startPoint: .top, endPoint: .bottom)
+    /// Weiche Verläufe: mehrere Stopps auf einer Smoothstep-Kurve statt linear.
+    private func eased(_ top: Double, _ end: Double) -> [Gradient.Stop] {
+        (0...8).map { i in
+            let t = Double(i) / 8
+            let k = t * t * (3 - 2 * t)
+            return .init(color: .black.opacity(top + (end - top) * k), location: t) // color-check: ok (Maske, nur Alpha)
+        }
     }
 
     var body: some View {
@@ -195,16 +195,18 @@ struct ComposerFade: View {
             let h = geo.size.height
             let wrapperHeight = h / 2 + bottomDistance
             ZStack(alignment: .top) {
-                // 1. Container: Blur-Verlauf über die Composer-Höhe …
-                blurLayer.mask(fadeMask).frame(height: h)
+                // 1. Container: ein weicher Verlauf über die Composer-Höhe (0 % → 95 %, ohne Knick am Ende) …
+                blurLayer
+                    .mask(LinearGradient(stops: eased(0, bottomOpacity), startPoint: .top, endPoint: .bottom))
+                    .frame(height: h)
                 // … und darunter 95 % bis unter den Geräterand.
                 blurLayer.opacity(bottomOpacity)
                     .frame(height: bottomDistance + overshoot)
                     .offset(y: h)
-                // 2. Farb-Wrapper: ab Composer-Mitte, 0 % → 50 % am Geräterand, darunter 50 %.
+                // 2. Farb-Wrapper: ab Composer-Mitte, 0 % → 40 % am Geräterand, darunter 40 %.
                 VStack(spacing: 0) {
-                    LinearGradient(colors: [fill.opacity(0), fill.opacity(colorOpacity)],
-                                   startPoint: .top, endPoint: .bottom)
+                    Rectangle().fill(fill.opacity(colorOpacity))
+                        .mask(LinearGradient(stops: eased(0, 1), startPoint: .top, endPoint: .bottom))
                         .frame(height: wrapperHeight)
                     fill.opacity(colorOpacity).frame(height: overshoot)
                 }

@@ -11,7 +11,7 @@ struct ScreenHeader<Eyebrow: View, TitleTrailing: View>: View {
     @ViewBuilder var titleTrailing: () -> TitleTrailing
 
     /// Abstand Kopfzeile → Titel (ohne Eyebrow), global gleich.
-    static var titleGap: CGFloat { 28 }
+    static var titleGap: CGFloat { 36 }
 
     @Environment(SearchPull.self) private var search
     /// Breite der Such-Pille, damit die Silber-Füllung von rechts genau passt.
@@ -55,7 +55,7 @@ struct ScreenHeader<Eyebrow: View, TitleTrailing: View>: View {
             // Beim Ziehen oben stehen bleiben: Inhalt wandert nach unten, die Kopfzeile nicht (PLAN-SUCHE.md).
             .offset(y: -search.headerPin)
             .zIndex(1)
-            // Mit Eyebrow (z. B. Monat im Kalender) bleibt der alte Abstand, sonst überall 28 pt.
+            // Mit Eyebrow (z. B. Monat im Kalender) bleibt der alte Abstand, sonst überall 36 pt.
             let hasEyebrow = Eyebrow.self != EmptyView.self
             if hasEyebrow { eyebrow().padding(.top, 14) }
             HStack(alignment: .firstTextBaseline, spacing: 12) {

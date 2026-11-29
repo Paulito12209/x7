@@ -115,7 +115,8 @@ struct ComposerBar: View {
     private var listening: Bool { dictation.isListening }
     /// Karte statt Pille: Tastatur aktiv, Diktat läuft oder ein Dialog (Datum, Kamera, Galerie) ist offen.
     private var expanded: Bool { field != nil || listening || showDate.wrappedValue || showCamera || showGallery }
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 28, style: .continuous) }
+    /// In Ruhe Kapsel (Radius = halbe Höhe 64 pt), aufgeklappt Karte mit 28 pt.
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: expanded ? 28 : 32, style: .continuous) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -123,7 +124,7 @@ struct ComposerBar: View {
             HStack(alignment: .center, spacing: 8) {
                 if !expanded && !contactMode { cameraButton }
 
-                TextField("", text: $text, prompt: Text(listening ? "hört zu …" : (contactMode ? "Neuer Kontakt …" : entryType.placeholder)).foregroundStyle(Theme.textSoft), axis: .vertical)
+                TextField("", text: $text, prompt: Text(listening ? "hört zu …" : (contactMode ? "Neuer Kontakt …" : entryType.placeholder)).foregroundStyle(listening ? Theme.textAccent : Theme.textPlaceholder), axis: .vertical)
                     .lineLimit(1...6)
                     .textFieldStyle(.plain)
                     .font(.body)
@@ -180,7 +181,8 @@ struct ComposerBar: View {
                 toolRow
             }
         }
-        .padding(expanded ? 14 : 6)
+        .padding(.horizontal, expanded ? 14 : 10)
+        .padding(.vertical, expanded ? 14 : 6)
         .frame(minHeight: expanded ? 0 : 64) // Ruhehöhe: 56 + 8 pt
         // Eigener Blur unter dem Glas: Überschriften dahinter werden weichgezeichnet statt verzerrt, der Platzhalter bleibt lesbar.
         .background { shape.fill(.regularMaterial) }
@@ -427,7 +429,7 @@ struct ComposerBar: View {
                 .foregroundStyle(hasText ? sendPair.on : Theme.text)
                 .frame(width: 44, height: 44)
                 .background(hasText ? sendPair.fill : Color.clear, in: Circle())
-                .glassEffect(.regular.interactive(), in: .circle)
+                .contentShape(Circle())
                 .animation(.smooth(duration: 0.3), value: contactMode ? EntryType.event : entryType) // Farbe wechselt weich mit der Kategorie
         }
         .buttonStyle(.plain)
@@ -439,7 +441,7 @@ struct ComposerBar: View {
             .font(.title3.weight(.semibold))
             .foregroundStyle(Theme.text)
             .frame(width: 44, height: 44)
-            .glassEffect(.regular.interactive(), in: .circle)
+            .contentShape(Circle())
     }
 
     // MARK: - Aktionen
