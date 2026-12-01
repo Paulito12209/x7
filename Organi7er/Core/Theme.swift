@@ -95,6 +95,12 @@ enum Theme {
     static let fillInverse = text
     static let onFillInverse = bg                                   // 17,3 / 18,3
 
+    /// Flüssiges Silber für das Diktat-Symbol (Punkte), Verlauf von `silverInkDeep` zu `silverInkLight`.
+    /// Auf `surface`: hell 0x4A515C gegen Weiß ≈ 8,1 : 1, 0x8C95A3 ≈ 3,0 : 1 (Glanzlicht, reines Icon ≥ 3 : 1).
+    /// Dunkel 0x8E96A3 gegen 0x141416 ≈ 6,2 : 1, 0xE3E7EC ≈ 15,0 : 1.
+    static let silverInkDeep = Color(light: 0x4A515C, dark: 0x8E96A3)
+    static let silverInkLight = Color(light: 0x8C95A3, dark: 0xE3E7EC)
+
     // MARK: Notizpapier (Detailansicht)
 
     static let paper = Color(light: 0xFBF8EF, dark: 0x1A1814)

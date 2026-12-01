@@ -35,21 +35,31 @@ struct EdgePickerShape: Shape {
     }
 }
 
-/// Edge-Picker am rechten Rand (neues Layout): oben das Jahr, in der Mitte der Monat, unten der Tag (Kapsel mit Wochentag).
-/// Jede Zeile einzeln nach oben/unten ziehen (oder tippen: obere Hälfte zurück, untere vor) ändert nur diese Einheit.
-/// Tipp auf die Tag-Kapsel springt auf heute. Beim Ziehen wächst die Leiste von 46 auf 96 pt.
+/// Maße des oberen Containers (Hero) der Übersicht im neuen Layout. Feste Höhe für alle Geräte, ermittelt am iPhone SE (3. Gen.):
+/// dort sind von der „Im Fokus“-Liste 8 pt der Kacheln über dem Composer zu sehen
+/// (667 − 20 Statusleiste − 16 Randabstand − 52 Composer − 8 − 82 Abstand zu den Kacheln). Gemessen ab Oberkante Safe Area.
+enum HeroLayout {
+    /// 489 − 8: die Kacheln schauen 8 pt über den Glas-Unterbau des Composers (Oberkante 8 pt über dem Composer).
+    static let height: CGFloat = 481
+    static let cornerRadius: CGFloat = 36
+}
+
+/// Edge-Picker am rechten Rand (neues Layout): oben das Jahr, in der Mitte der Monat, unten der Tag (Kapsel), alle als
+/// Punktmatrix-Zahlen und um 90° nach links gedreht. Jede Zeile einzeln nach oben/unten ziehen ändert nur diese Einheit.
+/// Tipp auf die Tag-Kapsel springt auf heute. Hell: dunkle Leiste (`fillInverse`) mit hellen Zahlen, dunkel umgekehrt.
+/// Unterkante liegt dort, wo die untere rechte Rundung des Hero am rechten Rand beginnt.
 struct DayEdgePicker: View {
     @Environment(DayNav.self) private var nav
     @State private var haptic = 0
     @State private var dragging = false
     @State private var lastSteps = 0
 
-    /// Höhe der früheren Datumsleiste: um diesen Wert rückt der Composer nach unten und wächst der Kopf der Übersicht.
-    static let freedHeight: CGFloat = 44
+    static let height: CGFloat = 300
+    /// Abstand Oberkante Safe Area → Oberkante Picker.
+    static var top: CGFloat { HeroLayout.height - HeroLayout.cornerRadius - height }
     private static let restWidth: CGFloat = 46
     private static let activeWidth: CGFloat = 96
     private static let stepDistance: CGFloat = 24
-    private static let de = Locale(identifier: "de_DE")
 
     private func shift(_ unit: Calendar.Component, _ n: Int) {
         let cal = Calendar.current
@@ -61,42 +71,39 @@ struct DayEdgePicker: View {
 
     var body: some View {
         let w = dragging ? Self.activeWidth : Self.restWidth
-        VStack(spacing: 2) {
-            cell(.year, label: "Jahr", font: .system(size: 14, weight: .semibold), height: 40) {
-                Text(nav.day.formatted(.dateTime.year().locale(Self.de))).foregroundStyle(Theme.textMuted).monospacedDigit()
+        let cal = Calendar.current
+        VStack(spacing: 4) {
+            cell(.year, label: "Jahr", height: 56) {
+                DotMatrixText(text: String(cal.component(.year, from: nav.day)), height: 11, color: Theme.onFillInverse)
             }
-            cell(.month, label: "Monat", font: .system(size: 16, weight: .semibold), height: 44) {
-                Text(nav.day.formatted(.dateTime.month(.abbreviated).locale(Self.de)).replacingOccurrences(of: ".", with: ""))
-                    .foregroundStyle(Theme.text)
+            cell(.month, label: "Monat", height: 52) {
+                DotMatrixText(text: String(format: "%02d", cal.component(.month, from: nav.day)), height: 13, color: Theme.onFillInverse)
             }
-            cell(.day, label: "Tag", font: .system(size: 20, weight: .bold), height: 66) {
-                VStack(spacing: 0) {
-                    Text(nav.day.formatted(.dateTime.weekday(.abbreviated).locale(Self.de)).replacingOccurrences(of: ".", with: ""))
-                        .font(.system(size: 12, weight: .semibold))
-                    Text(nav.day.formatted(.dateTime.day().locale(Self.de))).monospacedDigit()
-                }
-                .frame(width: w - 8, height: 62)
-                .tokenFill(.accent, in: Capsule())
+            cell(.day, label: "Tag", height: 64) {
+                // Kapsel umgekehrt zur Leiste: Fläche `onFillInverse`, Zahl `fillInverse` (17 : 1 in beiden Modi).
+                DotMatrixText(text: String(cal.component(.day, from: nav.day)), height: 16, color: Theme.fillInverse)
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: w - 8, height: 60)
+                    .background(Theme.onFillInverse, in: Capsule())
             }
         }
-        .padding(.vertical, 60)
-        .frame(width: w)
+        .frame(width: w, height: Self.height)
         .background {
             EdgePickerShape()
-                .fill(Theme.surface)
-                .overlay { EdgePickerShape().stroke(Theme.hairline, lineWidth: 1) }
-                .shadow(color: Theme.hairlineSoft, radius: 8, x: -2, y: 0)
+                .fill(Theme.fillInverse)
+                .shadow(color: Theme.hairline, radius: 10, x: -2, y: 0)
         }
         .sensoryFeedback(.selection, trigger: haptic)
         .animation(.smooth(duration: 0.25), value: dragging)
     }
 
-    private func cell<C: View>(_ unit: Calendar.Component, label: String, font: Font, height: CGFloat, @ViewBuilder content: () -> C) -> some View {
-        content()
-            .font(font)
+    private func cell<C: View>(_ unit: Calendar.Component, label: String, height: CGFloat, @ViewBuilder content: () -> C) -> some View {
+        Group {
+            if unit == .day { content() } else { content().rotationEffect(.degrees(-90)) }
+        }
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
             .contentShape(Rectangle())
-            .onTapGesture { location in
+            .onTapGesture {
                 if unit == .day { haptic &+= 1; nav.goToday() }
             }
             .gesture(
@@ -114,8 +121,67 @@ struct DayEdgePicker: View {
                         withAnimation(.smooth(duration: 0.3)) { dragging = false }
                     }
             )
+            .accessibilityElement()
             .accessibilityLabel(label)
-            .accessibilityValue(unit == .day ? nav.day.formatted(.dateTime.weekday(.wide).day().locale(Self.de)) : unit == .month ? nav.day.formatted(.dateTime.month(.wide).locale(Self.de)) : nav.day.formatted(.dateTime.year().locale(Self.de)))
+            .accessibilityValue(value(unit))
             .accessibilityAdjustableAction { dir in shift(unit, dir == .increment ? 1 : -1) }
+    }
+
+    private func value(_ unit: Calendar.Component) -> String {
+        let de = Locale(identifier: "de_DE")
+        switch unit {
+        case .year: return nav.day.formatted(.dateTime.year().locale(de))
+        case .month: return nav.day.formatted(.dateTime.month(.wide).locale(de))
+        default: return nav.day.formatted(.dateTime.weekday(.wide).day().locale(de))
+        }
+    }
+}
+
+/// „Heute“-Pille (neues Layout): schwebt 12 pt über dem Composer-Unterbau, solange nicht heute gewählt ist.
+/// Ruhe: helle Fläche (`surface`) mit ausgegrautem Kreis rechts. Tipp: Kreis füllt sich (hell schwarz, dunkel weiß,
+/// `fillInverse`) mit Haken, kurz darauf springt der Tag auf heute und die Pille gleitet weg.
+struct TodayPill: View {
+    var action: () -> Void
+    @State private var checked = false
+
+    var body: some View {
+        Button {
+            guard !checked else { return }
+            withAnimation(.snappy(duration: 0.22)) { checked = true }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(320))
+                action()
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Text("Heute")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.onSurface)
+                ZStack {
+                    Circle().strokeBorder(Theme.textSoft, lineWidth: 1.5)
+                        .opacity(checked ? 0 : 1)
+                    Circle().fill(Theme.fillInverse)
+                        .scaleEffect(checked ? 1 : 0.3)
+                        .opacity(checked ? 1 : 0)
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Theme.onFillInverse)
+                        .opacity(checked ? 1 : 0)
+                }
+                .frame(width: 20, height: 20)
+            }
+            .padding(.leading, 16)
+            .padding(.trailing, 10)
+            .frame(height: 40)
+            .background(Theme.surface, in: Capsule())
+            .overlay { Capsule().strokeBorder(Theme.hairlineSoft, lineWidth: 1) }
+            .shadow(color: Theme.hairline, radius: 8, y: 2)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.success, trigger: checked) { _, new in new }
+        .onAppear { checked = false }
+        .accessibilityLabel("Heute")
+        .accessibilityHint("Springt auf den heutigen Tag")
     }
 }

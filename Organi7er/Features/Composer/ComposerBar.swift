@@ -138,11 +138,15 @@ struct ComposerBar: View {
     var body: some View {
         if newLayout {
             HStack(spacing: 8) {
-                if !expanded { sideCircle("magnifyingglass", label: "Suchen", action: onSearch)
+                if !expanded { sideCircle(label: "Suchen", action: onSearch) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: iconSize, weight: .medium))
+                            .foregroundStyle(Theme.onSurface)
+                    }
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { search.pillFrame = $0 }
                     .transition(.opacity.combined(with: .scale(scale: 0.8))) }
                 card
-                if !expanded { sideCircle("waveform", label: "Brainstorm starten") { showBrainstorm = true }
+                if !expanded { sideCircle(label: "Diktat und Brainstorm", action: { showBrainstorm = true }) { DictationMark(active: listening) }
                     .transition(.opacity.combined(with: .scale(scale: 0.8))) }
             }
             .animation(.smooth(duration: 0.3), value: expanded)
@@ -151,15 +155,13 @@ struct ComposerBar: View {
         }
     }
 
-    /// Runder Glas-Knopf neben dem Composer (Suche links, KI rechts; der Wave-Knopf steht vorerst für die KI).
-    private func sideCircle(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+    /// Runder weißer Knopf neben dem Composer (Suche links, Diktat/KI rechts). Liegt auf dem Glas-Unterbau, deshalb
+    /// volle Fläche `surface` statt eigenem Glas.
+    private func sideCircle<Content: View>(label: String, action: @escaping () -> Void, @ViewBuilder content: () -> Content) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: iconSize, weight: .medium))
-                .foregroundStyle(Theme.text)
+            content()
                 .frame(width: circleSize, height: circleSize)
-                .background(.regularMaterial, in: Circle())
-                .glassEffect(.regular.interactive(), in: .circle)
+                .modifier(FrostedSurface(shape: Circle()))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -255,8 +257,7 @@ struct ComposerBar: View {
         .padding(.vertical, expanded ? 14 : (newLayout ? 0 : 6))
         .frame(minHeight: expanded ? 0 : (newLayout ? 52 : 64)) // Ruhehöhe: neues Layout 52 pt, sonst 56 + 8 pt
         // Eigener Blur unter dem Glas: Überschriften dahinter werden weichgezeichnet statt verzerrt, der Platzhalter bleibt lesbar.
-        .background { shape.fill(.regularMaterial) }
-        .glassEffect(.regular, in: shape)
+        .modifier(ComposerCardSurface(newLayout: newLayout, shape: shape))
         .animation(.smooth(duration: 0.3), value: expanded)
         .animation(.snappy, value: listening)
         .animation(.snappy, value: hasText)
@@ -1119,5 +1120,40 @@ struct ComposerDatePanel: View {
     private func nextMonday() -> Date {
         cal.nextDate(after: Date(), matching: DateComponents(weekday: 2), matchingPolicy: .nextTime)
             .map { cal.startOfDay(for: $0) } ?? Date()
+    }
+}
+
+
+/// Fläche der Composer-Karte: neues Layout weiß (`surface`, liegt auf dem Glas-Unterbau), sonst Blur + Glas.
+private struct ComposerCardSurface<S: Shape>: ViewModifier {
+    let newLayout: Bool
+    let shape: S
+
+    func body(content: Content) -> some View {
+        if newLayout {
+            content.modifier(FrostedSurface(shape: shape))
+        } else {
+            // Eigener Blur unter dem Glas: Überschriften dahinter werden weichgezeichnet statt verzerrt, der Platzhalter bleibt lesbar.
+            content
+                .background { shape.fill(.regularMaterial) }
+                .glassEffect(.regular, in: shape)
+        }
+    }
+}
+
+/// Milchglas-Fläche (neues Layout, Composer und die beiden Knöpfe daneben): Blur + halbdurchsichtige `surface`-Schicht +
+/// heller Lichtrand, wie eine beschlagene Glaskarte. Schrift darauf bleibt `text`/`onSurface` (Fläche ≥ 70 % deckend).
+struct FrostedSurface<S: Shape>: ViewModifier {
+    let shape: S
+
+    func body(content: Content) -> some View {
+        content.background {
+            ZStack {
+                shape.fill(.ultraThinMaterial)
+                shape.fill(Theme.surface.opacity(0.72))
+                shape.stroke(Theme.surface, lineWidth: 1)
+            }
+            .shadow(color: Theme.hairlineSoft, radius: 8, y: 2)
+        }
     }
 }

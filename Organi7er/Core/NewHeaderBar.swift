@@ -1,36 +1,111 @@
 import SwiftUI
 
-/// Menü-Symbol: sieben Punkte in zwei Reihen (Vorlage „i-menu“ im Mockup, Viewbox 24 × 24).
-/// Oben zwei Paare verbundener Punkte, unten ein freier Punkt und ein verbundenes Paar.
+/// Punkte mit fließenden Verbindungen (wie Tropfen, die sich berühren): Kreise plus eine schmale, nach innen gewölbte
+/// Taille zwischen verbundenen Punkten. Koordinaten in einem 25 × 25-Raster; Punktdurchmesser 5 pt.
+struct DotMarkShape: Shape {
+    struct Dot { var x: CGFloat; var y: CGFloat; var r: CGFloat = 2.5 }
+    var dots: [Dot]
+    /// Verbundene Paare (Indizes in `dots`, gleiche Zeile).
+    var links: [(Int, Int)]
+    /// Halbe Dicke der Taille als Anteil des Radius.
+    var neck: CGFloat = 0.42
+    /// Zusätzlicher Radius-Faktor je Punkt (für das Schimmern), sonst 1.
+    var scale: [CGFloat] = []
+
+    static let grid: CGFloat = 25
+
+    func path(in rect: CGRect) -> Path {
+        let k = min(rect.width, rect.height) / Self.grid
+        let ox = rect.midX - Self.grid * k / 2, oy = rect.midY - Self.grid * k / 2
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + x * k, y: oy + y * k) }
+        func rad(_ i: Int) -> CGFloat { dots[i].r * (scale.indices.contains(i) ? scale[i] : 1) * k }
+        // Teile per `union` verbinden: Überlappungen bleiben gefüllt, egal in welcher Richtung die Teilpfade laufen.
+        var out = Path()
+        for (i, d) in dots.enumerated() {
+            let c = pt(d.x, d.y), r = rad(i)
+            out = out.union(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)))
+        }
+        for (a, b) in links {
+            var p = Path()
+            // Taille in beliebiger Richtung: u = Achse A → B, v = senkrecht dazu.
+            let A = pt(dots[a].x, dots[a].y), B = pt(dots[b].x, dots[b].y)
+            let ra = rad(a), rb = rad(b)
+            let dx = B.x - A.x, dy = B.y - A.y, len = max(hypot(dx, dy), 0.001)
+            let u = CGPoint(x: dx / len, y: dy / len), v = CGPoint(x: -u.y, y: u.x)
+            func at(_ o: CGPoint, _ cu: CGFloat, _ cv: CGFloat) -> CGPoint {
+                CGPoint(x: o.x + u.x * cu + v.x * cv, y: o.y + u.y * cu + v.y * cv)
+            }
+            let r = min(ra, rb), n = r * neck
+            let th = CGFloat.pi * 0.3   // Ansatz der Taille: 54° neben der Achse
+            let M = CGPoint(x: (A.x + B.x) / 2, y: (A.y + B.y) / 2)
+            // Quadratische Kurve: Scheitel genau `n` neben der Achse -> Kontrollpunkt bei 2n − r·sinθ.
+            let c = 2 * n - r * sin(th)
+            let p1 = at(A, ra * cos(th), -ra * sin(th)), p2 = at(B, -rb * cos(th), -rb * sin(th))
+            let p3 = at(B, -rb * cos(th), rb * sin(th)), p4 = at(A, ra * cos(th), ra * sin(th))
+            p.move(to: p1)
+            p.addQuadCurve(to: p2, control: at(M, 0, -c))
+            p.addLine(to: p3)
+            p.addQuadCurve(to: p4, control: at(M, 0, c))
+            p.closeSubpath()
+            out = out.union(p)
+        }
+        return out
+    }
+
+    /// Menü: oben zwei verbundene Paare, unten ein freier Punkt und ein Paar.
+    static let menu = DotMarkShape(
+        dots: [Dot(x: 2.5, y: 8.25), Dot(x: 8.7, y: 8.25), Dot(x: 15.8, y: 8.25), Dot(x: 22.0, y: 8.25),
+               Dot(x: 2.5, y: 16.75), Dot(x: 9.6, y: 16.75), Dot(x: 15.8, y: 16.75)],
+        links: [(0, 1), (2, 3), (5, 6)])
+
+    /// Diktat (eigenes Symbol, gleiche 7 Punkte): Sechseck um einen einzelnen Mittelpunkt. Oben ein waagrechtes Paar,
+    /// links und rechts je ein Punkt, der schräg nach unten mit dem Punkt darunter verbunden ist. Abstand zur Mitte 7 pt.
+    static let dictation: DotMarkShape = {
+        let c: CGFloat = 12.5, R: CGFloat = 7, h = R * 0.866
+        return DotMarkShape(
+            dots: [Dot(x: c - R / 2, y: c - h), Dot(x: c + R / 2, y: c - h),   // oben links, oben rechts
+                   Dot(x: c - R, y: c), Dot(x: c + R, y: c),                   // links, rechts
+                   Dot(x: c - R / 2, y: c + h), Dot(x: c + R / 2, y: c + h),   // unten links, unten rechts
+                   Dot(x: c, y: c)],                                            // Mitte, frei
+            links: [(0, 1), (2, 4), (3, 5)])
+    }()
+}
+
+/// Menü-Symbol (Punkte mit fließenden Verbindungen, 25 × 25 pt).
 struct MenuMark: View {
     var color: Color = Theme.text
-    @Environment(\.colorScheme) private var scheme
-
-    private static let links: [(CGPoint, CGPoint)] = [
-        (CGPoint(x: 4, y: 8), CGPoint(x: 8, y: 8)),
-        (CGPoint(x: 14, y: 8), CGPoint(x: 18, y: 8)),
-        (CGPoint(x: 10, y: 16), CGPoint(x: 14, y: 16)),
-    ]
-    private static let dots: [CGPoint] = [
-        CGPoint(x: 4, y: 8), CGPoint(x: 8, y: 8), CGPoint(x: 14, y: 8), CGPoint(x: 18, y: 8),
-        CGPoint(x: 4, y: 16), CGPoint(x: 10, y: 16), CGPoint(x: 14, y: 16),
-    ]
 
     var body: some View {
-        Canvas { ctx, size in
-            let _ = scheme   // Abhängigkeit, damit beim Hell-/Dunkelwechsel neu gezeichnet wird
-            let k = size.width / 24
-            var bars = Path()
-            for (a, b) in Self.links {
-                bars.move(to: CGPoint(x: a.x * k, y: a.y * k))
-                bars.addLine(to: CGPoint(x: b.x * k, y: b.y * k))
-            }
-            ctx.stroke(bars, with: .color(color), style: StrokeStyle(lineWidth: 2 * k, lineCap: .round))
-            for d in Self.dots {
-                ctx.fill(Path(ellipseIn: CGRect(x: (d.x - 2) * k, y: (d.y - 2) * k, width: 4 * k, height: 4 * k)), with: .color(color))
-            }
+        DotMarkShape.menu
+            .fill(color)
+            .frame(width: 25, height: 25)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Diktat-Symbol: gedrehte Menüform mit Mittelpunkt in dunklem, flüssigem Silber. Ein langsam wandernder Glanz und ein
+/// leichtes Atmen der Punkte (je Punkt versetzt) lassen es schimmern. `active` (Diktat läuft) atmet etwas kräftiger.
+struct DictationMark: View {
+    var active = false
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            let base = DotMarkShape.dictation
+            let amp: CGFloat = active ? 0.09 : 0.045
+            let scale = base.dots.indices.map { i in 1 + amp * CGFloat(sin(t * 2 * .pi / 2.4 + Double(i) * 0.9)) }
+            // Glanz wandert in 4 s einmal diagonal über das Symbol.
+            let phase = CGFloat((t / 4).truncatingRemainder(dividingBy: 1))
+            let sx = -1 + 2 * phase
+            DotMarkShape(dots: base.dots, links: base.links, scale: scale)
+                .fill(LinearGradient(
+                    stops: [.init(color: Theme.silverInkDeep, location: 0),
+                            .init(color: Theme.silverInkLight, location: 0.5),
+                            .init(color: Theme.silverInkDeep, location: 1)],
+                    startPoint: UnitPoint(x: sx, y: sx),
+                    endPoint: UnitPoint(x: sx + 1.4, y: sx + 1.4)))
         }
-        .frame(width: 24, height: 24)
+        .frame(width: 25, height: 25)
         .accessibilityHidden(true)
     }
 }

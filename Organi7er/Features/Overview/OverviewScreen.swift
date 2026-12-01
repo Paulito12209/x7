@@ -116,7 +116,9 @@ struct OverviewScreen: View {
         guard let d = ovCal.date(byAdding: .day, value: n, to: selected) else { return }
         withAnimation(.snappy) {
             selected = d
-            if d < windowStart {
+            if newLayout {
+                windowStart = ovMonday(of: d) // Wochentag-Reihe zeigt immer Mo–So der gewählten Woche
+            } else if d < windowStart {
                 windowStart = d
             } else if d > (ovCal.date(byAdding: .day, value: 6, to: windowStart) ?? windowStart) {
                 windowStart = ovCal.date(byAdding: .day, value: -6, to: d) ?? d
@@ -148,9 +150,8 @@ struct OverviewScreen: View {
 
     // MARK: Kopf
 
-    /// Neues Layout: feste Höhe des Kopfes für alle Geräte. Wert vom iPhone SE (3. Gen.): dort sind von der „Im Fokus“-Liste
-    /// 8 pt der Kacheln über dem Composer zu sehen (667 − 20 Statusleiste − 16 Randabstand − 52 Composer − 8 − 82 Abstand zu den Kacheln).
-    private let heroMinHeight: CGFloat = 489
+    /// Neues Layout: feste Höhe des Kopfes für alle Geräte (Wert vom iPhone SE, siehe `HeroLayout`).
+    private var heroMinHeight: CGFloat { HeroLayout.height }
 
     private func hero(days: [OvDay], weeks: [OvWeek]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -204,6 +205,12 @@ struct OverviewScreen: View {
                 )
                 .accessibilityAdjustableAction { dir in stepDay(dir == .increment ? 1 : -1) }
         }
+        OvWeekdayRow(days: days) { d in
+            withAnimation(.snappy) { selected = d }
+        }
+        .padding(.leading, Theme.margin)
+        .padding(.trailing, 46 + 10) // frei bis zum Edge-Picker (46 pt) + 10 pt Luft
+        .padding(.top, 16) // 16 pt Eintrag → Wochentage
         OvWeekPicker(
             weeks: weeks,
             windowStart: windowStart,
@@ -216,8 +223,8 @@ struct OverviewScreen: View {
                 }
             }
         )
-        .padding(.top, 24) // 24 pt zwischen Eintrag und KW-Zeile
-        .padding(.bottom, 16) // 16 pt zwischen KW-Zeile und Unterkante des Containers
+        .padding(.top, 16) // 16 pt Wochentage → Oberkante KW-Chip
+        // KW-Leiste bündig an der Unterkante des Kopfes: Chip lehnt am Rand, Zahlen 24 pt darüber.
     }
 
     /// Altes Layout, unverändert: Titel „Übersicht“ mit Jahr, sieben Tageskarten, KW-Leiste.
@@ -1136,6 +1143,61 @@ private struct OvStackCount: View {
 
 // MARK: - KW-Auswahl
 
+/// Neues Layout: Wochentage Mo–So der gewählten Woche als Kreise (Buchstabe in dünnem Ring), gewählter Tag gefüllt
+/// (`fillInverse`/`onFillInverse`). Heute ohne Auswahl: kräftigerer Ring. Tipp wählt den Tag.
+private struct OvWeekdayRow: View {
+    let days: [OvDay]
+    var onSelect: (Date) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
+                if i > 0 { Spacer(minLength: 4) }
+                Button { onSelect(day.date) } label: {
+                    Text(day.letter)
+                        .font(.system(size: 13, weight: day.isSelected ? .semibold : .medium))
+                        .foregroundStyle(day.isSelected ? Theme.onFillInverse : Theme.onHeroSilverMuted)
+                        .frame(width: 36, height: 36)
+                        .background {
+                            if day.isSelected {
+                                Circle().fill(Theme.fillInverse)
+                            } else {
+                                Circle().strokeBorder(day.isToday ? Theme.onHeroSilverMuted : Theme.hairline, lineWidth: 1)
+                            }
+                        }
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(day.date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(ovLocale)))
+                .accessibilityAddTraits(day.isSelected ? .isSelected : [])
+            }
+        }
+        .sensoryFeedback(.selection, trigger: days.first(where: \.isSelected)?.date)
+    }
+}
+
+/// KW-Chip im neuen Layout: wie der Edge-Picker, nur waagrecht. Unterkante gerade und bündig am Kopf, links und rechts
+/// steigt die Kante in einem weichen, steilen S-Bogen (`curve` pt breit) zur geraden Oberkante.
+struct OvEdgeTab: Shape {
+    /// Bogenbreite wie beim Edge-Picker im Verhältnis zur Dicke (dort 92 : 46) gedehnt, damit er genauso weich ausläuft.
+    static let curve: CGFloat = 64
+
+    func path(in r: CGRect) -> Path {
+        let c = min(Self.curve, r.width / 2)
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.maxY))
+        p.addCurve(to: CGPoint(x: r.minX + c, y: r.minY),
+                   control1: CGPoint(x: r.minX + c * 0.62, y: r.maxY),
+                   control2: CGPoint(x: r.minX + c * 0.38, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - c, y: r.minY))
+        p.addCurve(to: CGPoint(x: r.maxX, y: r.maxY),
+                   control1: CGPoint(x: r.maxX - c * 0.38, y: r.minY),
+                   control2: CGPoint(x: r.maxX - c * 0.62, y: r.maxY))
+        p.closeSubpath()
+        return p
+    }
+}
+
 private struct OvWeekPicker: View {
     let weeks: [OvWeek]
     /// Erster der sieben sichtbaren Tage. Liegt das Fenster über zwei Wochen, zeigt der Chip beide.
@@ -1156,6 +1218,11 @@ private struct OvWeekPicker: View {
     /// Halbe Breite des Chips mit nur einer Woche (Schätzwert für die Zeit des Ziehens).
     private static let singleHalf: CGFloat = 48
     private static let height: CGFloat = 38
+    /// Neues Layout (auf dem Kopf): Leiste 58 pt hoch und bündig an der Unterkante des Kopfes; die Zahlen sitzen mittig,
+    /// ihre Unterkante damit ≈ 24 pt über der Kopf-Unterkante ((58 − 10,5) / 2).
+    /// 16 pt über und unter der KW-Zeile (Inhalt ≈ 12 pt).
+    private static let heroHeight: CGFloat = 44
+    private var barHeight: CGFloat { onHero ? Self.heroHeight : Self.height }
 
     @State private var width: CGFloat = 390
     /// Gemessene halbe Breite des Chips in Ruhe (eine oder zwei Wochen).
@@ -1170,8 +1237,11 @@ private struct OvWeekPicker: View {
 
     private var ink: Color { onHero ? Theme.onHeroSilver : Theme.text }
     private var inkMuted: Color { onHero ? Theme.onHeroSilverMuted : Theme.textMuted }
-    private var gap: CGFloat { (Self.step - Self.numberWidth) * Self.chipGapFactor }
-    private func edge(_ half: CGFloat) -> CGFloat { half + gap + Self.numberWidth / 2 }
+    /// Auf dem Kopf halber Abstand Chip → Nachbarzahl; gemessen ab der Bogenmitte (dort, wo der Chip auf Zahlenhöhe endet).
+    private var gap: CGFloat { (Self.step - Self.numberWidth) * Self.chipGapFactor * (onHero ? 0.5 : 1) }
+    private func edge(_ half: CGFloat) -> CGFloat {
+        (onHero ? half - OvEdgeTab.curve / 2 : half) + gap + Self.numberWidth / 2
+    }
 
     /// Indizes der Wochen, die das Fenster berührt (eine oder zwei).
     private var windowIndices: [Int] {
@@ -1198,7 +1268,7 @@ private struct OvWeekPicker: View {
             chip
         }
         .frame(maxWidth: .infinity)
-        .frame(height: Self.height)
+        .frame(height: barHeight)
         .contentShape(Rectangle())
         .mask(edgeMask)
         .simultaneousGesture(drag)
@@ -1243,7 +1313,7 @@ private struct OvWeekPicker: View {
             onSelect(w.start)
         } label: {
             DotMatrixText(text: "\(w.number)", height: 10.5, color: w.isCurrent ? ink : inkMuted)
-                .frame(width: 44, height: Self.height)
+                .frame(width: 44, height: barHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1265,10 +1335,10 @@ private struct OvWeekPicker: View {
                 DotMatrixText(text: "\(n)", height: 12, color: ink)
             }
         }
-        .padding(.horizontal, 22)
-        .frame(height: Self.height)
+        .padding(.horizontal, onHero ? 22 + OvEdgeTab.curve / 2 : 22)
+        .frame(height: barHeight)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: { if !dragging { chipHalf = $0 / 2 } })
-        .glassEffect(.regular.interactive(), in: capsule ? AnyShape(Capsule()) : AnyShape(OvTrapezoid()))
+        .glassEffect(.regular.interactive(), in: onHero ? AnyShape(OvEdgeTab()) : capsule ? AnyShape(Capsule()) : AnyShape(OvTrapezoid()))
         .animation(.snappy, value: nums)
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)

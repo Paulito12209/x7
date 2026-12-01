@@ -96,10 +96,24 @@ struct AppRoot: View {
     }
 
     /// Neues Layout: Platz der früheren Datumsleiste unter dem Composer ist weg (Composer rückt nach unten, Kopf wächst).
-    private var freed: CGFloat { newLayout ? DayEdgePicker.freedHeight : 0 }
+    private var showTodayPill: Bool {
+        newLayout && (tab == .overview || tab == .events) && !raised && !composerActive
+            && !Calendar.current.isDateInToday(dayNav.day)
+    }
 
     /// Neues Layout: Abstand Unterkante Composer → Geräterand, wie Apple es macht: mit Home-Indikator folgt er dem
     /// Rand-Inset (iPhone ohne Home-Taste: 34 pt Inset → 26 pt), ohne (iPhone SE) 16 pt.
+    /// Neues Layout: Höhe des Glas-Unterbaus ab Geräterand = Randabstand + 52 pt Composer + 8 pt.
+    static func composerAreaHeight(edge: CGFloat) -> CGFloat { edge + 52 + 8 }
+
+    /// Neues Layout: zusätzlicher Seitenabstand der beiden äußeren Knöpfe. iPhone SE (375 pt breit) 0, bis iPhone 17 Pro
+    /// (402 pt) linear auf 8 pt, bis Pro Max (440 pt) weiter auf 10 pt, darüber 10 pt.
+    static func sideExtra(width w: CGFloat) -> CGFloat {
+        if w <= 375 { return 0 }
+        if w <= 402 { return 8 * (w - 375) / 27 }
+        return min(10, 8 + 2 * (w - 402) / 38)
+    }
+
     private var composerEdge: CGFloat { safeBottom > 0 ? max(safeBottom - 8, 20) : 16 }
 
     /// Die Übersicht samt Kopf, Composer und Navigation (wird beim Öffnen des Menüs als Ganzes verschoben).
@@ -139,6 +153,35 @@ struct AppRoot: View {
             }
         }
         .overlay(alignment: .bottom) {
+            // „Heute“-Pille: 12 pt über dem Glas-Unterbau des Composers, solange ein anderer Tag gewählt ist. Gleitet wie ein
+            // Toast hinter den Unterbau nach unten weg (liegt unter dessen Overlay) und kommt auf demselben Weg zurück.
+            ZStack {
+                if showTodayPill {
+                    TodayPill { dayNav.goToday() }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            // Feld reicht von der Pillen-Oberkante bis zur Mitte des Composers und schneidet ab: Die Pille verschwindet hinter ihm.
+            .frame(maxWidth: .infinity, minHeight: 40 + 12 + 8 + 26, maxHeight: 40 + 12 + 8 + 26, alignment: .top)
+            .clipped()
+            .padding(.bottom, composerEdge - safeBottom + 26)
+            .animation(.smooth(duration: 0.35), value: showTodayPill)
+        }
+        .overlay(alignment: .bottom) {
+            // Neues Layout: Liquid-Glass-Unterbau des Composer-Bereichs, volle Breite bis zum Geräterand,
+            // Oberkante 8 pt über dem Composer. Blendet aus, sobald Tastatur oder Datum-Panel den Composer anheben.
+            if newLayout {
+                UnevenRoundedRectangle(topLeadingRadius: 28, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 28, style: .continuous)
+                    .fill(.clear)
+                    .glassEffect(.regular, in: UnevenRoundedRectangle(topLeadingRadius: 28, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 28, style: .continuous))
+                    .frame(height: Self.composerAreaHeight(edge: composerEdge))
+                    .padding(.bottom, -safeBottom)
+                    .opacity(raised || composerActive ? 0 : 1)
+                    .allowsHitTesting(false)
+                    .animation(.easeOut(duration: 0.15), value: raised || composerActive)
+            }
+        }
+        .overlay(alignment: .bottom) {
             // Backdrop: deckt alles hinter dem Composer ab, sobald er angetippt wird. Tippen darauf schließt ihn.
             // Hell = heller Schleier, dunkel = Abdunklung (Stärke in Theme.scrim).
             Theme.scrim
@@ -154,8 +197,8 @@ struct AppRoot: View {
                isActive: $composerActive, showDate: $showDate, date: $draftDate, hasTime: $draftHasTime, keyboardTick: keyboardTick,
                contactMode: tab == .contacts, onSubmitContact: { QuickCapture.saveContact(name: $0, in: context) },
                onSearch: { search.open(byPull: false) })
-            .padding(.horizontal, 12)
-            .background(alignment: .top) { ComposerFade(tab: tab, bottomDistance: newLayout ? composerEdge : BottomNav.composerBottom - 8) }
+            .padding(.horizontal, 12 + (newLayout ? Self.sideExtra(width: screenWidth) : 0))
+            .background(alignment: .top) { if !newLayout { ComposerFade(tab: tab, bottomDistance: BottomNav.composerBottom - 8) } }
             // Ohne Tastatur: negativer Wert rückt den Composer näher an den Geräterand.
             // Mit Tastatur oder Datum-Panel: 8 pt über deren Oberkante. Die Tastatur-Safe-Area wird ignoriert,
             // der Abstand kommt immer aus der gemerkten Höhe -> beim Umschalten kein Springen.
@@ -179,11 +222,12 @@ struct AppRoot: View {
             .allowsHitTesting(!(raised || composerActive))
             .animation(.easeOut(duration: 0.15), value: raised || composerActive)
         }
-        .overlay(alignment: .trailing) {
+        .overlay(alignment: .topTrailing) {
             // Edge-Picker am rechten Rand (Tag wählen), nur wo ein Tag gewählt wird (Übersicht, Termine).
+            // Feste Lage für alle Geräte: Unterkante dort, wo die untere rechte Rundung des Hero beginnt.
             if newLayout && (tab == .overview || tab == .events) {
                 DayEdgePicker()
-                    .offset(y: 24)
+                    .padding(.top, DayEdgePicker.top)
                     .opacity(raised || composerActive ? 0 : 1)
                     .allowsHitTesting(!(raised || composerActive))
                     .animation(.easeOut(duration: 0.15), value: raised || composerActive)
