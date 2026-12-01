@@ -115,6 +115,32 @@ enum Theme {
     static let heroTileGloss = Color(light: 0xFFFFFF, dark: 0xFFFFFF, lightAlpha: 0.10, darkAlpha: 0.6)
     static let onHeroTile = Color(light: 0xF4F7FB, dark: 0x0A0A0B)  // 15,4 / 14,8 (60 %: 5,6 / 4,8)
 
+    // MARK: Neues Layout (Kopf, Seitenmenü, Fokus-Karte)
+
+    /// Heutige Wochenkarte im neuen Layout: in beiden Modi dunkel (Verlauf oben → unten). Schrift darauf: `onFillFocus` / `onFillFocusMuted`.
+    static let fillFocusTop = Color(light: 0x2A2F38, dark: 0x353C49)
+    static let fillFocusBottom = Color(light: 0x16181D, dark: 0x232830)
+    /// Hauptschrift auf der Fokus-Karte: hell 12,4 : 1 (oben) / 16,4 : 1 (unten), dunkel 10,2 : 1 / 12,5 : 1.
+    static let onFillFocus = Color(hex: 0xF4F6FA)
+    /// Zweitschrift (Wochentag-Zeile, Zähler-Label): hell 6,6 : 1, dunkel ≥ 5,7 : 1 (auf der helleren Oberkante).
+    static let onFillFocusMuted = Color(hex: 0xB4BBC8)
+
+    /// Spur des Layout-Schalters im Kopf, ausgeschaltet. Gegen `bg` hell 3,2 : 1 / dunkel 3,4 : 1 (Bedienelement ≥ 3 : 1),
+    /// weißer Knopf darauf 3,5 : 1 / 5,8 : 1. Eingeschaltet: `fillAccent`.
+    static let fillSwitchOff = Color(light: 0x808A9A, dark: 0x5E6677)
+
+    /// Hintergrund des Seitenmenüs, eine Stufe abgesetzt von `bg`. Auf der Fläche: `text` 15,4 / 16,5, `textMuted` 7,7 / 9,9,
+    /// `textSoft` 4,7 / 6,2 (Chevron, Zähler).
+    static let drawer = Color(light: 0xE6E9EF, dark: 0x141820)
+    /// Profilbanner ohne Profilbild (Medien-Fläche, in beiden Modi gleich). Weiß darauf ≥ 7,2 : 1.
+    static let mediaBannerTop = Color(hex: 0x4A5775)
+    static let mediaBannerBottom = Color(hex: 0x2C3852)
+    /// Pixel-Mosaik neben dem Banner, wenn kein Profilbild da ist (Verlauf diagonal nach unten). Nur Deko, keine Schrift darauf.
+    static let mosaicStart = Color(light: 0x5A6A8C, dark: 0x3A4663)
+    static let mosaicEnd = Color(light: 0x3A4560, dark: 0x1E2534)
+    /// Weicher Schatten unter Karten im neuen Layout (leichter als `shadow`).
+    static let shadowSoft = Color(light: 0x0D1320, dark: 0x000000, lightAlpha: 0.10, darkAlpha: 0.35)
+
     // MARK: Edge Picker (Rail)
 
     /// Abdeckung unter den Icons (Deckkraft setzt der Picker je Zustand).

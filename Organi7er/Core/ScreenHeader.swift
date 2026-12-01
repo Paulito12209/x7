@@ -14,11 +14,39 @@ struct ScreenHeader<Eyebrow: View, TitleTrailing: View>: View {
     static var titleGap: CGFloat { 36 }
 
     @Environment(SearchPull.self) private var search
+    /// Neues Layout (Standard an). Aus = bisheriger Kopf mit Logo-Kachel, Such-Pille und Profil.
+    @AppStorage("newLayout") private var newLayout = true
     /// Breite der Such-Pille, damit die Silber-Füllung von rechts genau passt.
     @State private var pillWidth: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
+            if newLayout {
+                // Neues Layout: Der Kopf (Menü, x7 + Schalter, Profil) ist fest und liegt in AppRoot (NewHeaderBar).
+                // Hier bleibt nur der Platz der bisherigen Kopfzeile frei, damit der Titel an gleicher Stelle steht.
+                Color.clear.frame(height: 42).accessibilityHidden(true)
+            } else {
+                topRow
+            }
+            // Mit Eyebrow (z. B. Monat im Kalender) bleibt der alte Abstand, sonst überall 36 pt.
+            let hasEyebrow = Eyebrow.self != EmptyView.self
+            if hasEyebrow { eyebrow().padding(.top, 14) }
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(title)
+                    .font(.system(size: 40, weight: .semibold)).tracking(-1.4)
+                    .foregroundStyle(Theme.text)
+                Spacer(minLength: 0)
+                titleTrailing()
+            }
+            .padding(.top, hasEyebrow ? 14 : (newLayout ? 28 : Self.titleGap)) // neues Layout: 4 + 28 = 32 pt unter dem Kopf
+        }
+        .padding(.horizontal, Theme.margin).padding(.top, 8)
+    }
+}
+
+extension ScreenHeader {
+    /// Bisherige Kopfzeile: Logo-Kachel links, rechts Such-Pille und Profil (Liquid Glass).
+    fileprivate var topRow: some View {
             HStack(spacing: 8) {
                 LogoTile()
                 Spacer()
@@ -55,19 +83,6 @@ struct ScreenHeader<Eyebrow: View, TitleTrailing: View>: View {
             // Beim Ziehen oben stehen bleiben: Inhalt wandert nach unten, die Kopfzeile nicht (PLAN-SUCHE.md).
             .offset(y: -search.headerPin)
             .zIndex(1)
-            // Mit Eyebrow (z. B. Monat im Kalender) bleibt der alte Abstand, sonst überall 36 pt.
-            let hasEyebrow = Eyebrow.self != EmptyView.self
-            if hasEyebrow { eyebrow().padding(.top, 14) }
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(title)
-                    .font(.system(size: 40, weight: .semibold)).tracking(-1.4)
-                    .foregroundStyle(Theme.text)
-                Spacer(minLength: 0)
-                titleTrailing()
-            }
-            .padding(.top, hasEyebrow ? 14 : Self.titleGap)
-        }
-        .padding(.horizontal, Theme.margin).padding(.top, 8)
     }
 }
 

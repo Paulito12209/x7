@@ -11,6 +11,8 @@ struct AppRoot: View {
     /// Zählt hoch, wenn der aktive Reiter erneut getippt wird.
     @State private var reselectTick = 0
     @State private var search = SearchPull()
+    /// Tag der Datumsleiste (neues Layout).
+    @State private var dayNav = DayNav()
     @State private var splashDone = false
     @State private var keyboardVisible = false
     @State private var composerActive = false
@@ -24,6 +26,16 @@ struct AppRoot: View {
     @State private var holdOpen = false
     /// „Fertig“/„Entfernen“ im Panel: Tastatur zurückholen.
     @State private var keyboardTick = 0
+    /// Neues Layout (Standard an): fester Kopf, Menü von links. Aus = bisheriges Layout.
+    @AppStorage("newLayout") private var newLayout = true
+    /// Menü offen (Übersicht ist um `menuFraction` nach rechts verschoben).
+    @State private var menuOpen = false
+    /// Menü ist eingehängt (während des Öffnens und bis die Schließen-Animation fertig ist).
+    @State private var menuMounted = false
+    @State private var screenWidth: CGFloat = 393
+    @State private var safeTop: CGFloat = 59
+    private static let menuFraction: CGFloat = 0.82
+    private var menuWidth: CGFloat { screenWidth * Self.menuFraction }
 
     /// Mindesthöhe des Datum-Panels (grafischer Kalender braucht mehr als die Tastatur).
     @State private var datePanelHeight: CGFloat = 424
@@ -35,10 +47,56 @@ struct AppRoot: View {
     /// nie während `body`: Das Fenster dort abzufragen erzeugt einen AttributeGraph-Zyklus und der Reiterwechsel hängt.
     @State private var safeBottom: CGFloat = 34
     private func readSafeBottom() {
-        safeBottom = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.bottom ?? 34
+        let insets = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets
+        safeBottom = insets?.bottom ?? 34
+        safeTop = insets?.top ?? 59
+    }
+
+    private func openMenu() {
+        menuMounted = true
+        withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.45)) { menuOpen = true }
+    }
+
+    private func closeMenu() {
+        withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.45)) { menuOpen = false }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(520))
+            if !menuOpen { menuMounted = false }
+        }
     }
 
     var body: some View {
+        ZStack(alignment: .topLeading) {
+            if newLayout && menuMounted {
+                SideMenuView(width: menuWidth, safeTop: safeTop, safeBottom: safeBottom,
+                             current: tab,
+                             select: { t in
+                                 if tab == t { reselectTick &+= 1 } else { tab = t }
+                                 closeMenu()
+                             },
+                             openSettings: { closeMenu(); showSettings = true })
+                    .accessibilityHidden(!menuOpen)
+                    .allowsHitTesting(menuOpen)
+            }
+            appBody
+                .clipShape(AppClipShape(radius: menuOpen ? 36 : 0, top: safeTop, bottom: safeBottom))
+                .overlay {
+                    // Offen: Tipp auf die Übersicht oder Wischen nach links schließt das Menü.
+                    if menuOpen {
+                        Color.clear.contentShape(Rectangle())
+                            .ignoresSafeArea()
+                            .onTapGesture { closeMenu() }
+                            .gesture(DragGesture(minimumDistance: 20).onEnded { if $0.translation.width < -40 { closeMenu() } })
+                    }
+                }
+                .offset(x: menuOpen ? menuWidth : 0)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { screenWidth = $0 }
+        .onChange(of: newLayout) { _, on in if !on { menuOpen = false; menuMounted = false } }
+    }
+
+    /// Die Übersicht samt Kopf, Composer und Navigation (wird beim Öffnen des Menüs als Ganzes verschoben).
+    private var appBody: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             Group {
@@ -51,6 +109,12 @@ struct AppRoot: View {
                 }
             }
             .safeAreaPadding(.bottom, 72 + BottomNav.composerBottom - 30) // 30 = bisheriger Abstand Composer → Geräterand
+        }
+        .overlay(alignment: .top) {
+            // Neues Layout: fester Kopf über dem Inhalt (Menü, x7 + Schalter bzw. Titel, Profil).
+            if newLayout {
+                NewHeaderBar(title: tab.title, openMenu: openMenu, openProfile: { showSettings = true })
+            }
         }
         .overlay(alignment: .bottom) {
             // Backdrop: deckt alles hinter dem Composer ab, sobald er angetippt wird. Tippen darauf schließt ihn.
@@ -66,7 +130,8 @@ struct AppRoot: View {
                 QuickCapture.save(type: type, text: text, in: context)
             }, onSubmitDetailed: { QuickCapture.save($0, in: context) },
                isActive: $composerActive, showDate: $showDate, date: $draftDate, hasTime: $draftHasTime, keyboardTick: keyboardTick,
-               contactMode: tab == .contacts, onSubmitContact: { QuickCapture.saveContact(name: $0, in: context) })
+               contactMode: tab == .contacts, onSubmitContact: { QuickCapture.saveContact(name: $0, in: context) },
+               onSearch: { search.open(byPull: false) })
             .padding(.horizontal, 12)
             .background(alignment: .top) { ComposerFade(tab: tab, bottomDistance: BottomNav.composerBottom - 8) }
             // Ohne Tastatur: negativer Wert rückt den Composer näher an den Geräterand.
@@ -79,11 +144,21 @@ struct AppRoot: View {
         .overlay(alignment: .bottom) {
             // Navigation: fest am unteren Rand, wandert nicht mit der Tastatur (liegt dahinter) und
             // blendet aus, sobald der Composer aktiv ist.
-            BottomNav(tab: $tab, openSettings: { showSettings = true }, onReselect: { reselectTick &+= 1 })
-                .padding(.bottom, BottomNav.bottomGap - safeBottom)
-                .opacity(raised || composerActive ? 0 : 1)
-                .allowsHitTesting(!(raised || composerActive))
-                .animation(.easeOut(duration: 0.15), value: raised || composerActive)
+            Group {
+                if newLayout {
+                    // Neues Layout: Navigation liegt im Menü. Unten steht die Datumsleiste (4 pt höher als die Reiter-Icons),
+                    // nur dort, wo ein Tag gewählt wird (Übersicht, Termine).
+                    if tab == .overview || tab == .events {
+                        DateNav().padding(.bottom, BottomNav.bottomGap + 4 - safeBottom)
+                    }
+                } else {
+                    BottomNav(tab: $tab, openSettings: { showSettings = true }, onReselect: { reselectTick &+= 1 })
+                        .padding(.bottom, BottomNav.bottomGap - safeBottom)
+                }
+            }
+            .opacity(raised || composerActive ? 0 : 1)
+            .allowsHitTesting(!(raised || composerActive))
+            .animation(.easeOut(duration: 0.15), value: raised || composerActive)
         }
         .overlay(alignment: .bottom) {
             // Datum-Panel (über dem Composer-Unterbau): nimmt genau den Platz der Tastatur ein (gleiche Höhe, ganz unten).
@@ -103,12 +178,14 @@ struct AppRoot: View {
         .overlay { if !splashDone { SplashView { splashDone = true } } }
         .sheet(isPresented: $showSettings) { SettingsScreen().appAppearance() }
         .environment(search)
+        .environment(dayNav)
         .onChange(of: composerActive || keyboardVisible || showDate, initial: true) { _, busy in
             search.enabled = !busy   // Ziehen nur, wenn kein Composer, keine Tastatur, kein Datum-Panel offen
         }
         .onChange(of: tab) { _, _ in
             search.progress = 0
             search.headerPin = 0
+            search.headerCollapsed = false
         }
         .onAppear(perform: readSafeBottom)
         .task {
@@ -135,6 +212,24 @@ struct AppRoot: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { remember($0, ignoringBarGrowth: keyboardVisible) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
+    }
+}
+
+/// Rechteck mit runden Ecken, oben und unten um den Sicherheitsbereich erweitert: Die verschobene Übersicht bleibt bis an den
+/// Bildschirmrand sichtbar. Ruhe: Radius 0 (kein Beschnitt).
+private struct AppClipShape: Shape {
+    var radius: CGFloat
+    let top: CGFloat
+    let bottom: CGFloat
+
+    var animatableData: CGFloat {
+        get { radius }
+        set { radius = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let big = CGRect(x: rect.minX, y: rect.minY - top, width: rect.width, height: rect.height + top + bottom)
+        return RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: big)
     }
 }
 

@@ -18,6 +18,7 @@ struct SettingsScreen: View {
     @AppStorage("profileName") private var profileName = ""
     @AppStorage("profileImage") private var profileImage = Data()
     @AppStorage("appearanceMode") private var appearance = 0          // 0 System, 1 Hell, 2 Dunkel
+    @AppStorage("newLayout") private var newLayout = true              // neues Layout (Kopf, Menü, Übersicht)
     @AppStorage("weekStartsOn") private var weekStart = 2              // Calendar-Weekday: 1 So, 2 Mo
     @AppStorage("reminderLeadMinutes") private var leadMinutes = 15
     @AppStorage("morningBriefingOn") private var briefingOn = true
@@ -69,6 +70,7 @@ struct SettingsScreen: View {
                         Text("Dunkel").tag(2)
                     }
                     .pickerStyle(.segmented)
+                    Toggle("Neues Layout", isOn: $newLayout)
                 }
 
                 Section("Kalender") {

@@ -47,10 +47,15 @@ struct ComposerBar: View {
     /// Der gespeicherte Typ (`composerType`) bleibt unberührt.
     var contactMode: Bool = false
     var onSubmitContact: (String) -> Void = { _ in }
+    /// Neues Layout: Such-Button links neben dem Composer.
+    var onSearch: () -> Void = {}
 
     private enum Field: Hashable { case title, details, link }
 
     @AppStorage("composerType") private var storedType: String = EntryType.event.rawValue
+    /// Neues Layout: [Suche] [Composer: Text, Kamera, Fotos, Plus] [KI/Brainstorm], Composer 8 pt flacher, Knöpfe 4 pt kleiner.
+    @AppStorage("newLayout") private var newLayout = true
+    @Environment(SearchPull.self) private var search
     @State private var text = ""
     @State private var details = ""
     @State private var link = ""
@@ -80,7 +85,9 @@ struct ComposerBar: View {
          hasTime: Binding<Bool> = .constant(false),
          keyboardTick: Int = 0,
          contactMode: Bool = false,
-         onSubmitContact: @escaping (String) -> Void = { _ in }) {
+         onSubmitContact: @escaping (String) -> Void = { _ in },
+         onSearch: @escaping () -> Void = {}) {
+        self.onSearch = onSearch
         self.contactMode = contactMode
         self.onSubmitContact = onSubmitContact
         self.hasTime = hasTime
@@ -118,23 +125,72 @@ struct ComposerBar: View {
     /// In Ruhe Kapsel (Radius = halbe Höhe 64 pt), aufgeklappt Karte mit 28 pt.
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: expanded ? 28 : 32, style: .continuous) }
 
+    /// Ruhezustand im neuen Layout: kleinere Knöpfe (40 statt 44 pt).
+    /// Neues Layout: alle Knöpfe und der Composer 52 pt hoch, Icons 18 pt.
+    private var compact: Bool { newLayout && !expanded }
+    /// Neues Layout: Knopfflächen im Composer 40 pt (Icon 18 pt, ohne sichtbare Fläche), Composer 52 pt hoch.
+    private var buttonSize: CGFloat { newLayout ? 40 : 44 }
+    private var circleSize: CGFloat { 52 }
+    private var iconSize: CGFloat { newLayout ? 18 : 22 }
+
     var body: some View {
+        if newLayout {
+            HStack(spacing: 8) {
+                if !expanded { sideCircle("magnifyingglass", label: "Suchen", action: onSearch)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { search.pillFrame = $0 }
+                    .transition(.opacity.combined(with: .scale(scale: 0.8))) }
+                card
+                if !expanded { sideCircle("waveform", label: "Brainstorm starten") { showBrainstorm = true }
+                    .transition(.opacity.combined(with: .scale(scale: 0.8))) }
+            }
+            .animation(.smooth(duration: 0.3), value: expanded)
+        } else {
+            card
+        }
+    }
+
+    /// Runder Glas-Knopf neben dem Composer (Suche links, KI rechts; der Wave-Knopf steht vorerst für die KI).
+    private func sideCircle(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: iconSize, weight: .medium))
+                .foregroundStyle(Theme.text)
+                .frame(width: circleSize, height: circleSize)
+                .background(.regularMaterial, in: Circle())
+                .glassEffect(.regular.interactive(), in: .circle)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    /// Platzhalter im neuen Layout: Verb + Art, je nach gewähltem Typ.
+    private var newPlaceholder: String {
+        if contactMode { return "Kontakt anlegen" }
+        switch entryType {
+        case .event: return "Termin anlegen"
+        case .task: return "Aufgabe anlegen"
+        case .note: return "Notiz anlegen"
+        }
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: 10) {
             // Eingabezeile. Das Titel-Textfeld bleibt an derselben Stelle, damit der Fokus beim Umschalten erhalten bleibt.
-            HStack(alignment: .center, spacing: 8) {
-                if !expanded && !contactMode { cameraButton }
+            HStack(alignment: .center, spacing: compact ? 4 : 8) {
+                if !expanded && !contactMode && !newLayout { cameraButton }
 
-                TextField("", text: $text, prompt: Text(listening ? "hört zu …" : (contactMode ? "Neuer Kontakt …" : entryType.placeholder)).foregroundStyle(listening ? Theme.textAccent : Theme.textPlaceholder), axis: .vertical)
+                TextField("", text: $text, prompt: Text(listening ? "hört zu …" : (newLayout ? newPlaceholder : (contactMode ? "Neuer Kontakt …" : entryType.placeholder))).foregroundStyle(listening ? Theme.textAccent : Theme.textPlaceholder), axis: .vertical)
                     .lineLimit(1...6)
                     .textFieldStyle(.plain)
-                    .font(.body)
+                    .font(compact ? .system(size: 15) : .body)
                     .foregroundStyle(Theme.text)
                     .tint(Theme.tint)
                     .autocorrectionDisabled() // blendet die Vorschlagsleiste über der Tastatur aus
                     .focused($field, equals: .title)
                     .submitLabel(.send)
                     .onSubmit(submit)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: newLayout ? 52 : 44, alignment: .leading)
                     // Ruhezustand: unsichtbare Fläche über dem Textfeld. Beim Berühren erscheint der Backdrop sofort,
                     // beim Loslassen wird das Textfeld fokussiert (Tastatur kommt).
                     .overlay {
@@ -147,7 +203,18 @@ struct ComposerBar: View {
                         }
                     }
 
-                if !expanded { trailingButton }
+                if !expanded {
+                    if newLayout && !contactMode && !hasText {
+                        // Rechts im Composer: Kamera, Fotos (direkt aus der Mediathek), Plus (Popup).
+                        HStack(spacing: 0) {
+                            cameraButton
+                            photosButton
+                            attachMenu
+                        }
+                    } else {
+                        trailingButton
+                    }
+                }
             }
 
             if expanded {
@@ -181,9 +248,10 @@ struct ComposerBar: View {
                 toolRow
             }
         }
-        .padding(.horizontal, expanded ? 14 : 10)
-        .padding(.vertical, expanded ? 14 : 6)
-        .frame(minHeight: expanded ? 0 : 64) // Ruhehöhe: 56 + 8 pt
+        .padding(.leading, expanded ? 14 : (newLayout ? 16 : 10))
+        .padding(.trailing, expanded ? 14 : (newLayout ? 4 : 10))
+        .padding(.vertical, expanded ? 14 : (newLayout ? 0 : 6))
+        .frame(minHeight: expanded ? 0 : (newLayout ? 52 : 64)) // Ruhehöhe: neues Layout 52 pt, sonst 56 + 8 pt
         // Eigener Blur unter dem Glas: Überschriften dahinter werden weichgezeichnet statt verzerrt, der Platzhalter bleibt lesbar.
         .background { shape.fill(.regularMaterial) }
         .glassEffect(.regular, in: shape)
@@ -371,6 +439,25 @@ struct ComposerBar: View {
         .accessibilityLabel("Foto aufnehmen")
     }
 
+    /// Neues Layout: öffnet direkt die Fotomediathek, das Bild wird angehängt.
+    private var photosButton: some View {
+        Button { showGallery = true } label: { glyph("photo") }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Foto aus Mediathek anhängen")
+    }
+
+    /// Neues Layout: Plus öffnet ein Popup. Die Einträge sind vorerst ohne Funktion.
+    private var attachMenu: some View {
+        Menu {
+            Button("Dateien", systemImage: "doc") {}
+            Button("Erwähnung", systemImage: "at") {}
+        } label: {
+            glyph("plus")
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Hinzufügen")
+    }
+
     private var plusMenu: some View {
         Menu {
             Button("Foto aufnehmen", systemImage: "camera") { showCamera = true }
@@ -423,11 +510,11 @@ struct ComposerBar: View {
             if hasText { submit() } else if listening { toggleDictation() } else { showBrainstorm = true }
         } label: {
             Image(systemName: hasText ? "arrow.up" : "waveform")
-                .font(.title3.weight(.semibold))
+                .font(newLayout ? .system(size: iconSize, weight: .semibold) : .title3.weight(.semibold))
                 .symbolEffect(.variableColor.iterative, options: .repeating, isActive: listening && !hasText)
                 .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(hasText ? sendPair.on : Theme.text)
-                .frame(width: 44, height: 44)
+                .frame(width: buttonSize, height: buttonSize)
                 .background(hasText ? sendPair.fill : Color.clear, in: Circle())
                 .contentShape(Circle())
                 .animation(.smooth(duration: 0.3), value: contactMode ? EntryType.event : entryType) // Farbe wechselt weich mit der Kategorie
@@ -438,9 +525,9 @@ struct ComposerBar: View {
 
     private func glyph(_ symbol: String) -> some View {
         Image(systemName: symbol)
-            .font(.title3.weight(.semibold))
+            .font(newLayout ? .system(size: iconSize, weight: .semibold) : .title3.weight(.semibold))
             .foregroundStyle(Theme.text)
-            .frame(width: 44, height: 44)
+            .frame(width: buttonSize, height: buttonSize)
             .contentShape(Circle())
     }
 

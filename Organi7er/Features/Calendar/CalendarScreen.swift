@@ -58,6 +58,7 @@ struct CalendarScreen: View {
     @Query private var calendarEntities: [CalendarEntity]
     @State private var filter: CalFilter = .active
     @State private var selectedDay: Date = Calendar.current.startOfDay(for: .now)
+    @Environment(DayNav.self) private var dayNav
     @State private var showMonthPicker = false
     @State private var editing: Event?
     @State private var editPlanning = false
@@ -127,6 +128,12 @@ struct CalendarScreen: View {
             .pullToSearch()
             .scrollsToTop(on: scrollToTopTick)
         }
+        // Datumsleiste unten (neues Layout)
+        .onChange(of: selectedDay, initial: true) { _, d in dayNav.day = d }
+        .onChange(of: dayNav.stepTick) { _, _ in
+            withAnimation(.snappy) { selectedDay = calDE.date(byAdding: .day, value: dayNav.stepValue, to: selectedDay) ?? selectedDay }
+        }
+        .onChange(of: dayNav.todayTick) { _, _ in withAnimation(.snappy) { selectedDay = calDE.startOfDay(for: .now) } }
         .sheet(isPresented: $showMonthPicker) { monthSheet.appAppearance() }
         .sheet(item: $editing) { e in
             CalEventSheet(event: e, planning: editPlanning, calendarNames: calendarNames).appAppearance()

@@ -16,6 +16,9 @@ struct OverviewScreen: View {
     @Query private var notes: [Note]
     @Query(sort: \Contact.name) private var contacts: [Contact]
     @Query private var calendarEntities: [CalendarEntity]
+    /// Neues Layout (Standard an): Wochenstapel auf `bg` ohne Punktlandschaft, Sortier-Pillen, gruppierte „Zuletzt“-Liste.
+    @AppStorage("newLayout") private var newLayout = true
+    @Environment(DayNav.self) private var dayNav
     @State private var openContact: Contact?
     /// Geöffnete Einträge: je Typ ein eigenes Sheet, wie in Kalender, Aufgaben und Notizen.
     @State private var openEvent: Event?
@@ -75,7 +78,7 @@ struct OverviewScreen: View {
                         customizeButton
                     }
                     .padding(.horizontal, Theme.margin)
-                    .padding(.top, 30)
+                    .padding(.top, newLayout ? 32 : 30)
                     .padding(.bottom, 120)
                 }
             }
@@ -86,6 +89,13 @@ struct OverviewScreen: View {
             }
             }
         }
+        // Datumsleiste unten (neues Layout): gewählten Tag melden, Pfeile und „heute“ umsetzen.
+        .onChange(of: selected, initial: true) { _, d in dayNav.day = d }
+        .onChange(of: dayNav.stepTick) { _, _ in stepDay(dayNav.stepValue) }
+        .onChange(of: dayNav.todayTick) { _, _ in
+            let t = ovCal.startOfDay(for: .now)
+            withAnimation(.snappy) { selected = t; windowStart = ovMonday(of: t) }
+        }
         .sheet(item: $openContact) { CtContactDetail(contact: $0).appAppearance() }
         .sheet(item: $openEvent) { e in
             CalEventSheet(event: e, planning: false, calendarNames: calendarNames).appAppearance()
@@ -94,6 +104,19 @@ struct OverviewScreen: View {
             TskSheet(task: t, planning: false, listNames: listNames).appAppearance()
         }
         .sheet(item: $openNote) { n in NtNoteDetail(note: n).appAppearance() }
+    }
+
+    /// Pfeile der Datumsleiste: Tag weiter, das Fenster rückt nur mit, wenn der Tag hinausfällt.
+    private func stepDay(_ n: Int) {
+        guard let d = ovCal.date(byAdding: .day, value: n, to: selected) else { return }
+        withAnimation(.snappy) {
+            selected = d
+            if d < windowStart {
+                windowStart = d
+            } else if d > (ovCal.date(byAdding: .day, value: 6, to: windowStart) ?? windowStart) {
+                windowStart = ovCal.date(byAdding: .day, value: -6, to: d) ?? d
+            }
+        }
     }
 
     // MARK: Öffnen
@@ -122,7 +145,7 @@ struct OverviewScreen: View {
 
     private func hero(days: [OvDay], weeks: [OvWeek]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ScreenHeader(title: "Übersicht", openSearch: openSearch, openSettings: openSettings, titleTrailing: { yearMenu })
+            ScreenHeader(title: newLayout ? selected.formatted(.dateTime.weekday(.wide).locale(ovLocale)) : "Übersicht", openSearch: openSearch, openSettings: openSettings, titleTrailing: { yearMenu })
             OvTileStack(
                 days: days,
                 onSelect: { day in withAnimation(.snappy) { selected = day } },
@@ -154,9 +177,11 @@ struct OverviewScreen: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(alignment: .top) {
-            OvHeroBackdrop()
-                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 36, bottomTrailingRadius: 36, topTrailingRadius: 0))
-                .ignoresSafeArea(edges: .top)
+            if !newLayout {
+                OvHeroBackdrop()
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 36, bottomTrailingRadius: 36, topTrailingRadius: 0))
+                    .ignoresSafeArea(edges: .top)
+            }
         }
     }
 
@@ -209,7 +234,7 @@ struct OverviewScreen: View {
     // MARK: Abschnitte
 
     private func focusSection(_ items: [OvEntry]) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: newLayout ? 20 : 14) {
             HStack(alignment: .firstTextBaseline) {
                 OvSectionTitle("Im Fokus")
                 Spacer(minLength: 8)
@@ -236,13 +261,15 @@ struct OverviewScreen: View {
                     HStack(spacing: 10) {
                         ForEach(items) { e in
                             Button { open(e.ref) } label: { OvFocusCard(entry: e) }
-                                .buttonStyle(OvPressStyle(radius: 22))
+                                .buttonStyle(OvPressStyle(radius: newLayout ? 26 : 22))
                         }
                     }
-                    .padding(.vertical, 4)
+                    // Neues Layout: Platz für den Schatten, sonst schneidet ihn die ScrollView ab. Außen wieder ausgeglichen.
+                    .padding(.vertical, newLayout ? 20 : 4)
                 }
                 .contentMargins(.horizontal, Theme.margin, for: .scrollContent)
                 .padding(.horizontal, -Theme.margin)
+                .padding(.vertical, newLayout ? -16 : 0)
             }
         }
     }
@@ -300,7 +327,7 @@ struct OverviewScreen: View {
     private func feedSection(opened: [OvEntry], created: [OvEntry]) -> some View {
         let list = feedCreated ? created : opened
         let feedLabel = feedCreated ? "Erstellt" : "Geöffnet"
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: newLayout ? 24 : 14) {
             HStack(alignment: .firstTextBaseline) {
                 OvSectionTitle("Zuletzt")
                 Spacer(minLength: 8)
@@ -321,7 +348,7 @@ struct OverviewScreen: View {
                     .foregroundStyle(Theme.textSoft)
                     .padding(.horizontal, 4)
             } else {
-                OvFeedList(entries: list, onOpen: { open($0) })
+                OvFeedList(entries: list, grouped: newLayout, onOpen: { open($0) })
             }
         }
     }
@@ -737,6 +764,7 @@ private struct OvTileStack: View {
 }
 
 private struct OvDayTile: View {
+    @AppStorage("newLayout") private var newLayout = true
     let day: OvDay
     let active: Bool
     let stripOnRight: Bool
@@ -791,6 +819,9 @@ private struct OvDayTile: View {
                     .overlay {
                         shape.stroke(Theme.onMedia.opacity(0.35), lineWidth: 14).blur(radius: 7)
                     }
+            } else if newLayout {
+                // Neues Layout: in beiden Modi dunkel (eigene Fokus-Tokens).
+                LinearGradient(colors: [Theme.fillFocusTop, Theme.fillFocusBottom], startPoint: .top, endPoint: .bottom)
             } else {
                 // Dunkel: mattes Silber mit Glanz oben (Vorlage). Hell: Graphit (Kontrast zum hellen Kopf).
                 LinearGradient(stops: [
@@ -815,13 +846,15 @@ private struct OvDayTile: View {
 }
 
 private struct OvBigTileContent: View {
+    @AppStorage("newLayout") private var newLayout = true
     let day: OvDay
     var onOpen: (OvRef) -> Void = { _ in }
 
     var body: some View {
         let light = day.photo != nil
-        let ink: Color = light ? Theme.onMedia : Theme.onHeroTile
-        let soft = ink.opacity(light ? 0.75 : 0.6)
+        let focus = newLayout && !light
+        let ink: Color = light ? Theme.onMedia : (focus ? Theme.onFillFocus : Theme.onHeroTile)
+        let soft = focus ? Theme.onFillFocusMuted : ink.opacity(light ? 0.75 : 0.6)
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -958,6 +991,8 @@ private struct OvWeekPicker: View {
     let weeks: [OvWeek]
     /// Erster der sieben sichtbaren Tage. Liegt das Fenster über zwei Wochen, zeigt der Chip beide.
     let windowStart: Date
+    /// Neues Layout: Chip als Kapsel statt Trapez.
+    var capsule = false
     var onSelect: (Date) -> Void
 
     // Stellschrauben
@@ -1080,7 +1115,7 @@ private struct OvWeekPicker: View {
         .padding(.horizontal, 22)
         .frame(height: Self.height)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: { if !dragging { chipHalf = $0 / 2 } })
-        .glassEffect(.regular.interactive(), in: OvTrapezoid())
+        .glassEffect(.regular.interactive(), in: capsule ? AnyShape(Capsule()) : AnyShape(OvTrapezoid()))
         .animation(.snappy, value: nums)
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
@@ -1173,6 +1208,7 @@ private struct OvTrapezoid: Shape {
 // MARK: - Im Fokus und Verlauf
 
 private struct OvFocusCard: View {
+    @AppStorage("newLayout") private var newLayout = true
     let entry: OvEntry
 
     var body: some View {
@@ -1190,15 +1226,16 @@ private struct OvFocusCard: View {
                 }
                 .overlay { text(ink: Theme.onMedia, soft: Theme.onMedia.opacity(0.8)) }
                 .overlay(alignment: .topTrailing) { contactBadge }
-                .frame(width: 199, height: 112)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .frame(width: newLayout ? 213 : 199, height: newLayout ? 120 : 112)
+                .clipShape(RoundedRectangle(cornerRadius: newLayout ? 26 : 22, style: .continuous))
                 .shadow(color: Theme.shadow, radius: 12, y: 6)
         } else {
             text(ink: Theme.text, soft: Theme.textSoft)
-                .frame(width: 148, height: 112, alignment: .topLeading)
+                .frame(width: newLayout ? 213 : 148, height: newLayout ? 120 : 112, alignment: .topLeading)
                 .overlay(alignment: .topTrailing) { contactBadge }
                 // Ohne Bild kein Liquid Glass, sondern eine volle Fläche (Paar surface / text).
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: newLayout ? 26 : 22, style: .continuous))
+                .shadow(color: newLayout ? Theme.shadowSoft : .clear, radius: 10, y: 4)
         }
     }
 
@@ -1221,31 +1258,48 @@ private struct OvFocusCard: View {
             }
             .foregroundStyle(soft)
             Text(entry.title)
-                .font(.system(size: 14.5, weight: .semibold))
+                .font(.system(size: newLayout ? 17 : 14.5, weight: .semibold))
                 .lineLimit(2)
                 .foregroundStyle(ink)
                 .padding(.top, 6)
             Spacer(minLength: 0)
             Text(entry.meta.components(separatedBy: " · ").dropFirst().joined(separator: " · "))
-                .font(.caption)
+                .font(newLayout ? .system(size: 14) : .caption)
                 .foregroundStyle(soft)
                 .lineLimit(1)
         }
-        .padding(12)
+        .padding(newLayout ? 14 : 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
 private struct OvFeedList: View {
     let entries: [OvEntry]
+    /// Neues Layout: eine gruppierte Liste (ein Container, Trennlinien) statt einzelner Kacheln.
+    var grouped = false
     var onOpen: (OvRef) -> Void = { _ in }
 
     var body: some View {
-        // Jede Zeile eine eigene, gleich hohe Kachel (iOS-Listenstil), 8 pt Abstand.
-        VStack(spacing: 8) {
-            ForEach(entries) { entry in
-                Button { onOpen(entry.ref) } label: { OvFeedRow(entry: entry) }
-                    .buttonStyle(OvPressStyle(radius: 22))
+        if grouped {
+            VStack(spacing: 0) {
+                ForEach(Array(entries.enumerated()), id: \.element.id) { i, entry in
+                    if i > 0 {
+                        Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 68)
+                    }
+                    Button { onOpen(entry.ref) } label: { OvFeedRow(entry: entry, grouped: true) }
+                        .buttonStyle(OvPressStyle(radius: 0))
+                }
+            }
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .shadow(color: Theme.shadowSoft, radius: 10, y: 4)
+        } else {
+            // Jede Zeile eine eigene, gleich hohe Kachel (iOS-Listenstil), 8 pt Abstand.
+            VStack(spacing: 8) {
+                ForEach(entries) { entry in
+                    Button { onOpen(entry.ref) } label: { OvFeedRow(entry: entry) }
+                        .buttonStyle(OvPressStyle(radius: 22))
+                }
             }
         }
     }
@@ -1253,17 +1307,53 @@ private struct OvFeedList: View {
 
 private struct OvFeedRow: View {
     let entry: OvEntry
+    /// Zeile in der gruppierten Liste (neues Layout): Icon-Kachel, Titel, Untertitel, ohne eigene Fläche.
+    var grouped = false
 
     /// Zeile liegt auf dem (abgedunkelten) Kontaktbild → Schrift `onMedia`.
-    private var onImage: Bool { entry.contact?.cardImageData != nil }
+    private var onImage: Bool { !grouped && entry.contact?.cardImageData != nil }
 
     /// Metazeile: Art · Angaben · Status · Zeit, getrennt mit „•“. Status steht hier als Text (keine Pille).
     private var metaLine: String {
-        let parts = entry.meta.components(separatedBy: " · ") + (entry.when.isEmpty ? [] : [entry.when])
-        return parts.joined(separator: " • ")
+        let base = entry.meta.components(separatedBy: " · ")
+        // Gruppierte Liste: Art · Angabe · Zeit (Status entfällt, die Zeile bleibt einzeilig).
+        let parts = (grouped ? Array(base.prefix(2)) : base) + (entry.when.isEmpty ? [] : [entry.when])
+        return parts.joined(separator: grouped ? " · " : " • ")
     }
 
     var body: some View {
+        if grouped { groupedBody } else { tileBody }
+    }
+
+    private var groupedBody: some View {
+        HStack(spacing: 14) {
+            if let c = entry.contact {
+                ContactAvatar(contact: c, size: 38)
+            } else {
+                Image(systemName: entry.type.icon)
+                    .font(.system(size: 18))
+                    .foregroundStyle(Theme.textMuted)
+                    .frame(width: 38, height: 38)
+                    .background(Theme.fillMuted, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.title)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                Text(metaLine)
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.textMuted)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private var tileBody: some View {
         HStack(spacing: 14) {
             if let c = entry.contact {
                 ContactAvatar(contact: c, size: 34)
@@ -1312,7 +1402,25 @@ private struct OvPressStyle: ButtonStyle {
     }
 }
 
+/// Sortier-Pille rechts neben der Abschnittsüberschrift (neues Layout): Liquid Glass, Wort + Auf/Ab-Chevron.
+private struct OvSortPill: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(text).font(.system(size: 16, weight: .medium))
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold))
+        }
+        .foregroundStyle(Theme.text)
+        .padding(.horizontal, 14)
+        .frame(height: 36)
+        .glassEffect(.regular.interactive(), in: .capsule)
+    }
+}
+
 private struct OvSectionTitle: View {
+    @AppStorage("newLayout") private var newLayout = true
     let text: String
 
     init(_ text: String) { self.text = text }

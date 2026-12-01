@@ -36,6 +36,8 @@ import Observation
     /// Wie weit die Seite gerade über den oberen Rand gezogen ist. Die Kopfzeile verschiebt sich um
     /// genau diesen Wert zurück und bleibt so oben stehen (nur Screens mit Kopf in der ScrollView).
     var headerPin: CGFloat = 0
+    /// Neues Layout: Seite ist mehr als 40 pt gescrollt, der feste Kopf zeigt den Seitentitel statt „x7“ + Schalter.
+    var headerCollapsed = false
     /// Füllung der Pille beim Ziehen, 0 … 1.
     var progress: CGFloat = 0
     /// Globale Position der Pille (Startrahmen des Morphs).
@@ -124,6 +126,11 @@ struct PullToSearchModifier: ViewModifier {
             } action: { _, new in
                 atTop = new.atTop
                 if pinsHeader { search.headerPin = new.overscroll }
+            }
+            .onScrollGeometryChange(for: Bool.self) { g in
+                g.contentOffset.y + g.contentInsets.top > 40
+            } action: { _, collapsed in
+                if search.headerCollapsed != collapsed { search.headerCollapsed = collapsed }
             }
             // Fingerweg statt Überzug: 200 pt Finger = voll. Gleichzeitig mit dem Scrollen, Zeilen bleiben tippbar.
             .simultaneousGesture(
