@@ -129,7 +129,9 @@ struct ComposerBar: View {
     /// Neues Layout: alle Knöpfe und der Composer 52 pt hoch, Icons 18 pt.
     private var compact: Bool { newLayout && !expanded }
     /// Neues Layout: Knopfflächen im Composer 40 pt (Icon 18 pt, ohne sichtbare Fläche), Composer 52 pt hoch.
-    private var buttonSize: CGFloat { newLayout ? 40 : 44 }
+    private var buttonSize: CGFloat { newLayout ? 36 : 44 }
+    /// Icons im Composer (Kamera, Fotos, Plus, Senden): 16 pt. Die Such- und Wave-Knöpfe außen behalten 18 pt.
+    private var composerIcon: CGFloat { newLayout ? 16 : 22 }
     private var circleSize: CGFloat { 52 }
     private var iconSize: CGFloat { newLayout ? 18 : 22 }
 
@@ -510,7 +512,7 @@ struct ComposerBar: View {
             if hasText { submit() } else if listening { toggleDictation() } else { showBrainstorm = true }
         } label: {
             Image(systemName: hasText ? "arrow.up" : "waveform")
-                .font(newLayout ? .system(size: iconSize, weight: .semibold) : .title3.weight(.semibold))
+                .font(newLayout ? .system(size: composerIcon, weight: .semibold) : .title3.weight(.semibold))
                 .symbolEffect(.variableColor.iterative, options: .repeating, isActive: listening && !hasText)
                 .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(hasText ? sendPair.on : Theme.text)
@@ -525,7 +527,7 @@ struct ComposerBar: View {
 
     private func glyph(_ symbol: String) -> some View {
         Image(systemName: symbol)
-            .font(newLayout ? .system(size: iconSize, weight: .semibold) : .title3.weight(.semibold))
+            .font(newLayout ? .system(size: composerIcon, weight: .semibold) : .title3.weight(.semibold))
             .foregroundStyle(Theme.text)
             .frame(width: buttonSize, height: buttonSize)
             .contentShape(Circle())

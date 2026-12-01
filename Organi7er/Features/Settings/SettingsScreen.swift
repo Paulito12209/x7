@@ -117,6 +117,8 @@ struct SettingsScreen: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            // Abstand Kopfzeile (Unterkante „Fertig“) → Profilbanner: 32 pt (vorher ≈ 45 pt; gemessen: Abstand ≈ Rand + 10,5 pt).
+            .contentMargins(.top, 21.5, for: .scrollContent)
             .background(Theme.bg)
             .listRowBackground(Theme.surface)
             .tint(Theme.tint)
@@ -256,32 +258,34 @@ private struct SeProfileHeader: View {
     let onEdit: () -> Void
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            SeFluted(imageData: imageData)
-            VStack(spacing: 0) {
-                Text("Organi7er")
-                    .font(.system(size: 22, weight: .semibold))
-                    .tracking(2.6)
-                    .foregroundStyle(Theme.onMedia)
-                    .padding(.top, 14)
-                Spacer()
-                Button(action: onEdit) {
-                    avatar
-                }
-                .buttonStyle(.plain)
-                Text(name.trimmingCharacters(in: .whitespaces).isEmpty ? "Dein Profil" : name)
-                    .font(.system(size: 32, weight: .semibold))
-                    .foregroundStyle(Theme.onMedia)
-                    .lineLimit(1)
-                    .padding(.top, 14)
-                Text(imageData == nil ? "Profilbild hinzufügen" : "Profil bearbeiten")
-                    .font(.body)
-                    .foregroundStyle(Theme.onMedia.opacity(0.78))
-                    .padding(.top, 2)
-                    .padding(.bottom, 56)
+        // Das Bild liegt als Hintergrund: es bestimmt nicht die Größe, sonst wird der Inhalt (Titel, Name) abgeschnitten.
+        VStack(spacing: 0) {
+            Text("Organi7er")
+                .font(.system(size: 22, weight: .semibold))
+                .tracking(2.6)
+                .foregroundStyle(Theme.onMedia)
+                .padding(.top, 14)
+            Spacer(minLength: 0)
+            Button(action: onEdit) {
+                avatar
             }
+            .buttonStyle(.plain)
+            Text(name.trimmingCharacters(in: .whitespaces).isEmpty ? "Dein Profil" : name)
+                .font(.system(size: 32, weight: .semibold))
+                .foregroundStyle(Theme.onMedia)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, 20)
+                .padding(.top, 14)
+            Text(imageData == nil ? "Profilbild hinzufügen" : "Profil bearbeiten")
+                .font(.body)
+                .foregroundStyle(Theme.onMedia.opacity(0.78))
+                .padding(.top, 2)
+                .padding(.bottom, 28)
         }
+        .frame(maxWidth: .infinity)
         .frame(height: 380)
+        .background { SeFluted(imageData: imageData) }
         .clipped()
     }
 

@@ -115,6 +115,19 @@ enum Theme {
     static let heroTileGloss = Color(light: 0xFFFFFF, dark: 0xFFFFFF, lightAlpha: 0.10, darkAlpha: 0.6)
     static let onHeroTile = Color(light: 0xF4F7FB, dark: 0x0A0A0B)  // 15,4 / 14,8 (60 %: 5,6 / 4,8)
 
+    // MARK: Übersicht-Kopf, neues Layout (Hell = helles Silber Richtung `bg`, Dunkel = Schwarz)
+
+    /// Oberste Farbe, liegt auch hinter der Statusleiste. Hell: `C9D0DB` um 10 % aufgehellt.
+    static let heroSilverTop = Color(light: 0xCED5DF, dark: 0x000000)
+    static let heroSilverMid = Color(light: 0xDDE2EA, dark: 0x09090B)
+    static let heroSilverBottom = Color(light: 0xEDF0F4, dark: 0x121316)
+    /// Punkte der Landschaft: hell dunkelblau (dort mit 70 % Deckkraft), dunkel weiß.
+    static let heroSilverDot = Color(light: 0x0B1220, dark: 0xFFFFFF)
+    /// Schrift und Icons auf dem Kopf: hell 12,7 : 1 auf Verlaufsanfang und 16,2 : 1 am Ende, dunkel 19,6 / 17,2.
+    static let onHeroSilver = Color(light: 0x0B1220, dark: 0xF4F7FB)
+    /// Gedämpfte Schrift auf dem Kopf: hell 6,3 : 1 auf Verlaufsanfang, 8,8 : 1 am Ende; dunkel 7,0 / 9,6 (≥ 4,5).
+    static let onHeroSilverMuted = Color(light: 0x3B475A, dark: 0xB3C2DB)
+
     // MARK: Neues Layout (Kopf, Seitenmenü, Fokus-Karte)
 
     /// Heutige Wochenkarte im neuen Layout: in beiden Modi dunkel (Verlauf oben → unten). Schrift darauf: `onFillFocus` / `onFillFocusMuted`.
@@ -132,9 +145,16 @@ enum Theme {
     /// Hintergrund des Seitenmenüs, eine Stufe abgesetzt von `bg`. Auf der Fläche: `text` 15,4 / 16,5, `textMuted` 7,7 / 9,9,
     /// `textSoft` 4,7 / 6,2 (Chevron, Zähler).
     static let drawer = Color(light: 0xE6E9EF, dark: 0x141820)
-    /// Profilbanner ohne Profilbild (Medien-Fläche, in beiden Modi gleich). Weiß darauf ≥ 7,2 : 1.
-    static let mediaBannerTop = Color(hex: 0x4A5775)
-    static let mediaBannerBottom = Color(hex: 0x2C3852)
+    /// Profilbanner ohne Profilbild. Hell: helles Silber mit dunkler Schrift. Dunkel: Schiefergrau mit weißer Schrift.
+    /// Schrift `bannerInk` auf Verlaufsanfang: hell 17,6 : 1 / dunkel 7,2 : 1; auf Verlaufsende: hell 13,1 : 1 / dunkel 11,8 : 1.
+    static let mediaBannerTop = Color(light: 0xF4F6FA, dark: 0x4A5775)
+    static let mediaBannerBottom = Color(light: 0xD3DAE6, dark: 0x2C3852)
+    /// Schrift, Icons und Rillen auf dem Profilbanner (Hell: Dunkelblau, Dunkel: Weiß).
+    static let bannerInk = Color(light: 0x0B1220, dark: 0xFFFFFF)
+    /// Abdunklung (dunkel) bzw. Aufhellung (hell) über dem Banner, damit die Schrift lesbar bleibt.
+    static let bannerScrim = Color(light: 0xFFFFFF, dark: 0x000000)
+    /// Kreis des Profilbilds ohne Bild.
+    static let bannerAvatar = Color(light: 0xFFFFFF, dark: 0x2A2A2F)
     /// Pixel-Mosaik neben dem Banner, wenn kein Profilbild da ist (Verlauf diagonal nach unten). Nur Deko, keine Schrift darauf.
     static let mosaicStart = Color(light: 0x5A6A8C, dark: 0x3A4663)
     static let mosaicEnd = Color(light: 0x3A4560, dark: 0x1E2534)

@@ -26,7 +26,7 @@ struct SideMenuView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let bannerH = geo.size.height / 2
+            let bannerH = min(geo.size.height * 0.4, 360)
             let mosaicW = max(geo.size.width - width, 0)
             ZStack(alignment: .topLeading) {
                 Theme.drawer
@@ -48,23 +48,26 @@ struct SideMenuView: View {
                     MenuBanner(width: width, height: bannerH, safeTop: safeTop,
                                imageData: profileImage.isEmpty ? nil : profileImage, name: profileName, onEdit: openSettings)
 
-                    // Papierkorb: ohne eigenen Hintergrund.
-                    MenuRow(icon: "trash", label: "Papierkorb", count: 0, chevron: true, height: 52) {}
-                        .padding(.top, 4)
+                    // Liste scrollt, falls der Platz nicht reicht; die Fußzeile bleibt immer unten erreichbar.
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            // Papierkorb: ohne eigenen Hintergrund.
+                            MenuRow(icon: "trash", label: "Papierkorb", count: 0, chevron: true, height: 52) {}
+                                .padding(.top, 4)
 
-                    Rectangle().fill(Theme.hairline).frame(height: 1)
-                        .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 4)
+                            Rectangle().fill(Theme.hairline).frame(height: 1)
+                                .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 4)
 
-                    // Ohne untere Reiterleiste liegt die ganze Navigation hier: Übersicht und Termine kommen zu
-                    // Aufgaben, Kontakte, Notizen dazu.
-                    VStack(spacing: 0) {
-                        ForEach([AppTab.overview, .events, .tasks, .contacts, .notes]) { t in
-                            MenuRow(icon: t.icon, label: t.title, height: 46, selected: current == t) { select(t) }
+                            // Ohne untere Reiterleiste liegt die ganze Navigation hier.
+                            VStack(spacing: 0) {
+                                ForEach([AppTab.overview, .events, .tasks, .contacts, .notes]) { t in
+                                    MenuRow(icon: t.icon, label: t.title, height: 46, selected: current == t) { select(t) }
+                                }
+                            }
+                            .padding(.top, 4)
                         }
                     }
-                    .padding(.top, 4)
-
-                    Spacer(minLength: 0)
+                    .scrollIndicators(.hidden)
 
                     footer
                 }
@@ -91,9 +94,11 @@ struct SideMenuView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "globe").font(.system(size: 18, weight: .regular))
                     Text(languageName).font(.system(size: 16, weight: .semibold))
+                        .lineLimit(1).fixedSize()
                     Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold))
                 }
                 .foregroundStyle(Theme.text)
+                .fixedSize()
                 .padding(.horizontal, 20)
                 .frame(height: 50)
                 .glassEffect(.regular.interactive(), in: .capsule)
@@ -102,6 +107,47 @@ struct SideMenuView: View {
             .accessibilityValue(languageName)
 
             Spacer(minLength: 0)
+
+            ModeSettingsPill(openSettings: openSettings)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, safeBottom + 4)
+        .background(alignment: .bottom) {
+            // Backdrop unter der Fußzeile: Blur plus `drawer`-Tönung, bis zur Unterkante.
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                Theme.drawer.opacity(0.8)
+            }
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+// MARK: - Modus und Einstellungen in einer Pille
+
+/// Eine gemeinsame Liquid-Glass-Pille: links der Modus-Knopf (im Dunkelmodus Mond, im Hellmodus Sonne),
+/// rechts das Zahnrad. Der Modus-Knopf schaltet um und schreibt „appearanceMode“ (1 Hell, 2 Dunkel).
+private struct ModeSettingsPill: View {
+    var openSettings: () -> Void
+    @AppStorage("appearanceMode") private var mode = 0
+    @Environment(\.colorScheme) private var scheme
+
+    /// Aktiver Modus: bei „System“ der aktuell gültige.
+    private var isDark: Bool { mode == 2 || (mode == 0 && scheme == .dark) }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { mode = isDark ? 1 : 2 } label: {
+                Image(systemName: isDark ? "moon.fill" : "sun.max.fill")
+                    .font(.system(size: 20, weight: .regular))
+                    .foregroundStyle(Theme.text)
+                    .frame(width: 50, height: 50)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isDark ? "Dunkler Modus, zu hell wechseln" : "Heller Modus, zu dunkel wechseln")
 
             Button(action: openSettings) {
                 Image(systemName: "gearshape")
@@ -113,9 +159,9 @@ struct SideMenuView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Einstellungen")
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, safeBottom + 4)
+        .padding(.horizontal, 4)
+        .frame(height: 50)
+        .glassEffect(.regular.interactive(), in: .capsule)
     }
 }
 
@@ -170,7 +216,7 @@ private struct MenuRowStyle: ButtonStyle {
 // MARK: - Profilbanner
 
 /// Profilbild als Hintergrund (unscharf), darüber geriffelte Milchglas-Schicht (senkrechte Streifen), darunter Name.
-/// Foto-Fläche: bleibt in beiden Modi gleich dunkel abgedeckt, Schrift = `onMedia`.
+/// Passt sich dem Modus an: hell = helles Silber mit dunkler Schrift, dunkel = Schiefergrau mit weißer Schrift.
 private struct MenuBanner: View {
     let width: CGFloat
     let height: CGFloat
@@ -188,23 +234,23 @@ private struct MenuBanner: View {
         ZStack {
             background
             ribs
-            // Abdunkeln, damit die weiße Schrift auch auf hellen Profilfotos lesbar bleibt (≥ 4,5 : 1).
+            // Abdunkeln (hell: aufhellen), damit die Schrift auch auf Profilfotos lesbar bleibt (≥ 4,5 : 1).
             LinearGradient(stops: [
-                .init(color: Theme.mediaScrim.opacity(0.30), location: 0),
-                .init(color: Theme.mediaScrim.opacity(0.20), location: 0.5),
-                .init(color: Theme.mediaScrim.opacity(0.45), location: 1),
+                .init(color: Theme.bannerScrim.opacity(0.30), location: 0),
+                .init(color: Theme.bannerScrim.opacity(0.20), location: 0.5),
+                .init(color: Theme.bannerScrim.opacity(0.45), location: 1),
             ], startPoint: .top, endPoint: .bottom)
             VStack(spacing: 0) {
                 Text("X7")
                     .font(.system(size: 13, weight: .bold)).tracking(4.2)
-                    .foregroundStyle(Theme.onMedia.opacity(0.9))
+                    .foregroundStyle(Theme.bannerInk.opacity(0.9))
                     .padding(.top, safeTop + 7)
                 Button(action: onEdit) { avatar }
                     .buttonStyle(.plain)
                     .padding(.top, 22)
                 Text(shownName)
                     .font(.system(size: 26, weight: .bold))
-                    .foregroundStyle(Theme.onMedia)
+                    .foregroundStyle(Theme.bannerInk)
                     .lineLimit(1)
                     .padding(.horizontal, 20)
                     .padding(.top, 12)
@@ -230,8 +276,8 @@ private struct MenuBanner: View {
         HStack(spacing: 0) {
             ForEach(0..<Int(ceil(width / 9)), id: \.self) { _ in
                 HStack(spacing: 0) {
-                    Theme.onMedia.opacity(0.16).frame(width: 2)
-                    Theme.mediaScrim.opacity(0.06).frame(width: 7)
+                    Theme.bannerInk.opacity(0.14).frame(width: 2)
+                    Theme.bannerScrim.opacity(0.06).frame(width: 7)
                 }
             }
         }
@@ -241,22 +287,22 @@ private struct MenuBanner: View {
 
     private var avatar: some View {
         ZStack {
-            Circle().fill(Theme.mediaAvatar)
+            Circle().fill(Theme.bannerAvatar)
             if let imageData, let ui = UIImage(data: imageData) {
                 Image(uiImage: ui).resizable().scaledToFill()
             } else {
-                Text(initials).font(.system(size: 38, weight: .semibold)).foregroundStyle(Theme.onMedia)
+                Text(initials).font(.system(size: 38, weight: .semibold)).foregroundStyle(Theme.bannerInk)
             }
         }
         .frame(width: 104, height: 104)
         .clipShape(Circle())
-        .overlay(Circle().strokeBorder(Theme.onMedia.opacity(0.85), lineWidth: 3))
+        .overlay(Circle().strokeBorder(Theme.bannerInk.opacity(0.85), lineWidth: 3))
         .overlay(alignment: .bottomTrailing) {
             Image(systemName: "pencil")
                 .font(.system(size: 14, weight: .semibold))
                 .frame(width: 32, height: 32)
                 .tokenFill(.accent, in: Circle())
-                .overlay(Circle().strokeBorder(Theme.onMedia.opacity(0.9), lineWidth: 2))
+                .overlay(Circle().strokeBorder(Theme.bannerInk.opacity(0.9), lineWidth: 2))
                 .offset(x: 2, y: 2)
         }
         .accessibilityLabel("Profil bearbeiten")

@@ -90,7 +90,8 @@ private struct NewHeaderProfileButton: View {
 
 /// Fester Kopf des neuen Layouts. Liegt in `AppRoot` über dem Inhalt, der darunter wegscrollt.
 /// Links Menü, in der Mitte „x7“ + Schalter (ab 40 pt Scrollweg stattdessen der Seitentitel), rechts Profil.
-/// Hintergrund: `bg` zu 80 % mit Blur, die Unterkante blendet per Verlauf aus (volle Deckkraft bis 80 %).
+/// Hintergrund: im Ruhezustand keiner (der Hero läuft bis zum Geräterand, die Statusleiste liegt darauf),
+/// beim Hochscrollen Blur mit `bg` zu 80 % über Statusleiste und Kopfzeile (kein Auslaufen).
 struct NewHeaderBar: View {
     let title: String
     var openMenu: () -> Void
@@ -98,12 +99,16 @@ struct NewHeaderBar: View {
 
     @Environment(SearchPull.self) private var search
     @AppStorage("newLayout") private var newLayout = true
+    /// Höhe der Statusleiste (Oberkante dieser Kopfzeile auf dem Bildschirm).
+    @State private var topInset: CGFloat = 0
+    /// Höhe der Kopfzeile ohne Statusleiste: 44 pt Inhalt + 2 × 6 pt.
+    private static let rowHeight: CGFloat = 56
 
     var body: some View {
         let collapsed = search.headerCollapsed
         HStack(spacing: 8) {
             Button(action: openMenu) {
-                MenuMark()
+                MenuMark(color: collapsed ? Theme.text : Theme.onHeroSilver)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -115,7 +120,8 @@ struct NewHeaderBar: View {
                 HStack(spacing: 10) {
                     Text("x7")
                         .font(.system(size: 22, weight: .bold)).tracking(-0.4)
-                        .foregroundStyle(Theme.text)
+                        // Ruhezustand: die Kopfzeile liegt auf dem dunklen Hero, dort helle Schrift (beide Modi).
+                        .foregroundStyle(collapsed ? Theme.text : Theme.onHeroSilver)
                     LayoutSwitch(isOn: $newLayout)
                 }
                 .opacity(collapsed ? 0 : 1)
@@ -137,22 +143,24 @@ struct NewHeaderBar: View {
             NewHeaderProfileButton(action: openProfile)
         }
         .padding(.horizontal, 16)
-        .padding(.top, 7)
-        .padding(.bottom, 28)
+        .padding(.vertical, 6) // Inhalt (44 pt) mittig in der Kopfzeile
         .background(alignment: .top) {
+            // Wie Outlook: im Ruhezustand liegt die Statusleiste direkt auf dem Hero (kein eigenes Band, keine Kante).
+            // Beim Hochscrollen (`collapsed`) erscheint der Blur über Statusleiste und Kopfzeile. Kein Auslaufen.
             ZStack {
                 Rectangle().fill(.ultraThinMaterial)
                 Theme.bg.opacity(0.8)
             }
-            .mask(
-                LinearGradient(stops: [
-                    .init(color: .black, location: 0), // color-check: ok (Maske, nur Alpha)
-                    .init(color: .black, location: 0.8), // color-check: ok (Maske, nur Alpha)
-                    .init(color: .clear, location: 1),
-                ], startPoint: .top, endPoint: .bottom)
-            )
-            .ignoresSafeArea(edges: .top)
+            .opacity(collapsed ? 1 : 0)
+            .frame(height: topInset + Self.rowHeight)
+            .offset(y: -topInset)
+            .animation(.easeOut(duration: 0.25), value: collapsed)
             .allowsHitTesting(false)
+        }
+        .overlay(alignment: .top) {
+            // Misst die Oberkante der Kopfzeile = Höhe der Statusleiste.
+            Color.clear.frame(height: 0)
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { topInset = max($0, 0) }
         }
     }
 }

@@ -26,6 +26,8 @@ struct OverviewScreen: View {
     @State private var openNote: Note?
 
     /// Gewählter Tag (Beginn des Tages). Die sieben Karten zeigen die Woche (Mo–So) dieses Tages.
+    /// Höhe der Statusleiste (obere Safe Area): der Hero-Hintergrund wird um diesen Wert nach oben verlängert.
+    @State private var topInset: CGFloat = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.top ?? 0
     @State private var selected: Date = ovCal.startOfDay(for: .now)
     /// Erster der sieben sichtbaren Tage. Beim KW-Tipp der Montag, beim Wischen über die Karten tageweise verschoben.
     @State private var windowStart: Date = ovMonday(of: .now)
@@ -83,12 +85,15 @@ struct OverviewScreen: View {
                 }
             }
             .scrollIndicators(.hidden)
+            // Der Hero-Hintergrund läuft bis zum oberen Geräterand (unter die Statusleiste), die ScrollView darf ihn nicht abschneiden.
+            .scrollClipDisabled()
             .pullToSearch(pinsHeader: true)
             .onChange(of: scrollToTopTick) { _, _ in
                 withAnimation(.smooth) { proxy.scrollTo("ovTop", anchor: .top) }
             }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { if $0 > 0 { topInset = $0 } }
         // Datumsleiste unten (neues Layout): gewählten Tag melden, Pfeile und „heute“ umsetzen.
         .onChange(of: selected, initial: true) { _, d in dayNav.day = d }
         .onChange(of: dayNav.stepTick) { _, _ in stepDay(dayNav.stepValue) }
@@ -143,46 +148,109 @@ struct OverviewScreen: View {
 
     // MARK: Kopf
 
+    /// Neues Layout: feste Höhe des Kopfes für alle Geräte. Wert vom iPhone SE (3. Gen.): dort sind von der „Im Fokus“-Liste
+    /// 8 pt der Kacheln über dem Composer zu sehen (667 − 20 Statusleiste − 16 Randabstand − 52 Composer − 8 − 82 Abstand zu den Kacheln).
+    private let heroMinHeight: CGFloat = 489
+
     private func hero(days: [OvDay], weeks: [OvWeek]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ScreenHeader(title: newLayout ? selected.formatted(.dateTime.weekday(.wide).locale(ovLocale)) : "Übersicht", openSearch: openSearch, openSettings: openSettings, titleTrailing: { yearMenu })
-            OvTileStack(
-                days: days,
-                onSelect: { day in withAnimation(.snappy) { selected = day } },
-                onStep: { n in
-                    withAnimation(.snappy) {
-                        let start = ovCal.date(byAdding: .day, value: n, to: windowStart) ?? windowStart
-                        let end = ovCal.date(byAdding: .day, value: 6, to: start) ?? start
-                        windowStart = start
-                        // Die große Karte bleibt ihr Tag, bis er aus dem Fenster fällt; dann der Randtag.
-                        if selected < start { selected = start } else if selected > end { selected = end }
-                    }
-                },
-                onOpen: { open($0) }
-            )
-            .padding(.horizontal, 8)
-            .padding(.top, 16)
-            OvWeekPicker(
-                weeks: weeks,
-                windowStart: windowStart,
-                onSelect: { start in
-                    let offset = ovWeekdayIndex(selected)
-                    withAnimation(.snappy) {
-                        windowStart = start
-                        selected = ovCal.date(byAdding: .day, value: offset, to: start) ?? start
-                    }
-                }
-            )
-            .padding(.top, 18)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(alignment: .top) {
-            if !newLayout {
-                OvHeroBackdrop()
-                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 36, bottomTrailingRadius: 36, topTrailingRadius: 0))
-                    .ignoresSafeArea(edges: .top)
+            if newLayout {
+                newHeroContent(days: days, weeks: weeks)
+            } else {
+                legacyHeroContent(days: days, weeks: weeks)
             }
         }
+        .frame(maxWidth: .infinity, minHeight: newLayout ? heroMinHeight : nil, alignment: .leading)
+        .background(alignment: .top) {
+            // Neues Layout: bis zum oberen Geräterand verlängert (Statusleiste liegt auf dem Hero). `ignoresSafeArea` greift
+            // im ScrollView-Inhalt nicht, deshalb um die gemessene Höhe der Statusleiste nach oben vergrößert.
+            OvHeroBackdrop(silver: newLayout)
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 36, bottomTrailingRadius: 36, topTrailingRadius: 0))
+                .padding(.top, newLayout ? -topInset : 0)
+                .ignoresSafeArea(edges: .top)
+        }
+    }
+
+    /// Neues Layout: Titelzeile „Übersicht“ mit Zählern (20 pt, nur Kategorien mit Einträgen), darunter der nächste Eintrag
+    /// des Tages mit Link- und Öffnen-Knopf, 24 pt über der KW-Leiste. Die sieben Tageskarten (`OvTileStack`) werden hier nicht
+    /// mehr gezeigt. Tag wählen: Wischen auf dem Eintrag, Pfeile und Datum in der Datumsleiste unten, Tipp auf eine KW.
+    @ViewBuilder private func newHeroContent(days: [OvDay], weeks: [OvWeek]) -> some View {
+        let day = days.first(where: \.isSelected) ?? days.first
+        // 8 + 42 + 4 + 28: gleiche Oberkante wie die Überschrift im `ScreenHeader` (Platz für den festen Kopf).
+        HStack(alignment: .center, spacing: 12) {
+            Text("Übersicht")
+                .font(.system(size: 40, weight: .semibold)).tracking(-1.4)
+                .foregroundStyle(Theme.onHeroSilver)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            if let day { OvHeroCounters(events: day.events, tasks: day.tasks, notes: day.notes) }
+        }
+        .padding(.horizontal, Theme.margin)
+        .padding(.top, 82)
+        Spacer(minLength: 0) // Der Kopf wächst über die Mindesthöhe (siehe `heroMinHeight`), Eintrag und KW-Zeile bleiben unten.
+        if let day {
+            OvHeroNext(day: day, onOpen: { open($0) })
+                .frame(maxWidth: .infinity, minHeight: 96, alignment: .bottomLeading)
+                .padding(.horizontal, Theme.margin)
+                .padding(.top, 36)
+                .contentShape(Rectangle())
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 18).onEnded { v in
+                        let dx = v.translation.width
+                        if abs(dx) > 40 && abs(dx) > abs(v.translation.height) { stepDay(dx < 0 ? 1 : -1) }
+                    }
+                )
+                .accessibilityAdjustableAction { dir in stepDay(dir == .increment ? 1 : -1) }
+        }
+        OvWeekPicker(
+            weeks: weeks,
+            windowStart: windowStart,
+            onHero: true,
+            onSelect: { start in
+                let offset = ovWeekdayIndex(selected)
+                withAnimation(.snappy) {
+                    windowStart = start
+                    selected = ovCal.date(byAdding: .day, value: offset, to: start) ?? start
+                }
+            }
+        )
+        .padding(.top, 24) // 24 pt zwischen Eintrag und KW-Zeile
+        .padding(.bottom, 16) // 16 pt zwischen KW-Zeile und Unterkante des Containers
+    }
+
+    /// Altes Layout, unverändert: Titel „Übersicht“ mit Jahr, sieben Tageskarten, KW-Leiste.
+    @ViewBuilder private func legacyHeroContent(days: [OvDay], weeks: [OvWeek]) -> some View {
+        ScreenHeader(title: "Übersicht", openSearch: openSearch, openSettings: openSettings, titleTrailing: { yearMenu })
+        OvTileStack(
+            days: days,
+            onSelect: { day in withAnimation(.snappy) { selected = day } },
+            onStep: { n in
+                withAnimation(.snappy) {
+                    let start = ovCal.date(byAdding: .day, value: n, to: windowStart) ?? windowStart
+                    let end = ovCal.date(byAdding: .day, value: 6, to: start) ?? start
+                    windowStart = start
+                    // Die große Karte bleibt ihr Tag, bis er aus dem Fenster fällt; dann der Randtag.
+                    if selected < start { selected = start } else if selected > end { selected = end }
+                }
+            },
+            onOpen: { open($0) }
+        )
+        .padding(.horizontal, 8)
+        .padding(.top, 16)
+        OvWeekPicker(
+            weeks: weeks,
+            windowStart: windowStart,
+            onSelect: { start in
+                let offset = ovWeekdayIndex(selected)
+                withAnimation(.snappy) {
+                    windowStart = start
+                    selected = ovCal.date(byAdding: .day, value: offset, to: start) ?? start
+                }
+            }
+        )
+        .padding(.top, 18)
     }
 
     // MARK: Jahr
@@ -207,7 +275,7 @@ struct OverviewScreen: View {
         } label: {
             // 17 pt hohe Ziffern ≈ 24-pt-Schrift. Oberkante bündig mit der Versalhöhe des 40-pt-Titels:
             // Titel-Grundlinie liegt 11 pt unter der Punkt-Unterkante (40 pt Versalhöhe ≈ 28 − 17), plus 8 pt Tippfläche unten.
-            DotMatrixText(text: String(year), height: 17)
+            DotMatrixText(text: String(year), height: 17, color: newLayout ? Theme.onHeroSilverMuted : Theme.text)
                 .padding(.leading, 8).padding(.vertical, 8)
                 .contentShape(Rectangle())
                 .alignmentGuide(.firstTextBaseline) { $0.height + 3 }
@@ -327,7 +395,7 @@ struct OverviewScreen: View {
     private func feedSection(opened: [OvEntry], created: [OvEntry]) -> some View {
         let list = feedCreated ? created : opened
         let feedLabel = feedCreated ? "Erstellt" : "Geöffnet"
-        return VStack(alignment: .leading, spacing: newLayout ? 24 : 14) {
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 OvSectionTitle("Zuletzt")
                 Spacer(minLength: 8)
@@ -348,7 +416,7 @@ struct OverviewScreen: View {
                     .foregroundStyle(Theme.textSoft)
                     .padding(.horizontal, 4)
             } else {
-                OvFeedList(entries: list, grouped: newLayout, onOpen: { open($0) })
+                OvFeedList(entries: list, grouped: false, onOpen: { open($0) })
             }
         }
     }
@@ -664,11 +732,18 @@ private func ovDotRows(width w: CGFloat, height h: CGFloat, horizon: CGFloat) ->
 
 /// Punktlandschaft: dunkel = schwarzer Grund mit weißen Punkten, hell = heller Grund mit dunklen Punkten.
 private struct OvHeroBackdrop: View {
+    /// Neues Layout: Hell = helles Silber Richtung `bg` mit dunklen Punkten, Dunkel = Schwarz mit weißen Punkten.
+    var silver = false
     /// Abhängigkeit vom Modus, damit der Canvas beim Umschalten neu zeichnet.
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let dotStrength = scheme == .dark ? 1.0 : 0.7
+        let top = silver ? Theme.heroSilverTop : Theme.heroTop
+        let mid = silver ? Theme.heroSilverMid : Theme.heroMid
+        let bottom = silver ? Theme.heroSilverBottom : Theme.heroBottom
+        let dot = silver ? Theme.heroSilverDot : Theme.heroDot
+        let glow = silver ? Theme.heroSilverDot : Theme.decoLight
         Canvas { ctx, size in
             let w = size.width
             let h = size.height
@@ -676,21 +751,21 @@ private struct OvHeroBackdrop: View {
             let full = Path(CGRect(origin: .zero, size: size))
             ctx.fill(full, with: .linearGradient(
                 Gradient(stops: [
-                    .init(color: Theme.heroTop, location: 0),
-                    .init(color: Theme.heroMid, location: 0.45),
-                    .init(color: Theme.heroBottom, location: 1),
+                    .init(color: top, location: 0),
+                    .init(color: mid, location: 0.45),
+                    .init(color: bottom, location: 1),
                 ]),
                 startPoint: .zero,
                 endPoint: CGPoint(x: 0, y: h)
             ))
             ctx.fill(full, with: .radialGradient(
-                Gradient(colors: [Theme.decoLight.opacity(0.05), Color.clear]),
+                Gradient(colors: [glow.opacity(0.05), Color.clear]),
                 center: CGPoint(x: w * 0.2, y: h * 0.3),
                 startRadius: 0,
                 endRadius: w * 0.9
             ))
             ctx.fill(full, with: .radialGradient(
-                Gradient(colors: [Theme.decoLight.opacity(0.06), Color.clear]),
+                Gradient(colors: [glow.opacity(0.06), Color.clear]),
                 center: CGPoint(x: w * 0.5, y: horizon),
                 startRadius: 0,
                 endRadius: w * 0.65
@@ -701,7 +776,7 @@ private struct OvHeroBackdrop: View {
                 for p in row.points {
                     dots.addEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: row.size, height: row.size))
                 }
-                ctx.fill(dots, with: .color(Theme.heroDot.opacity(row.alpha * dotStrength)))
+                ctx.fill(dots, with: .color(dot.opacity(row.alpha * dotStrength)))
             }
         }
     }
@@ -926,6 +1001,80 @@ private struct OvBigTileContent: View {
     }
 }
 
+/// Zähler des gewählten Tags im Kopf (neues Layout): Icon + Punkt-Matrix-Zahl, 20 pt. Nur Kategorien mit Einträgen.
+private struct OvHeroCounters: View {
+    let events: Int
+    let tasks: Int
+    let notes: Int
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if events > 0 { item("calendar", events) }
+            if tasks > 0 { item("checklist", tasks) }
+            if notes > 0 { item("note.text", notes) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([events > 0 ? "\(events) Termine" : nil, tasks > 0 ? "\(tasks) Aufgaben" : nil, notes > 0 ? "\(notes) Notizen" : nil].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private func item(_ icon: String, _ n: Int) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+                .font(.system(size: 20, weight: .regular))
+                .foregroundStyle(Theme.onHeroSilverMuted)
+            // 14 pt hohe Ziffern ≈ 20-pt-Schrift.
+            DotMatrixText(text: "\(n)", height: 14, color: Theme.onHeroSilver)
+        }
+    }
+}
+
+/// Nächster Eintrag des gewählten Tags im Kopf (neues Layout): Zeitzeile, Titel, Knöpfe „Link öffnen“ und „Öffnen“.
+private struct OvHeroNext: View {
+    let day: OvDay
+    var onOpen: (OvRef) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !day.nextLabel.isEmpty {
+                Text(day.nextLabel)
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.onHeroSilverMuted)
+                    .lineLimit(1)
+            }
+            Text(day.nextTitle)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(Theme.onHeroSilver)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            if day.nextLink != nil || day.nextRef != nil {
+                HStack(spacing: 10) {
+                    if let link = day.nextLink {
+                        Link(destination: link) { pill("video.fill", "Link öffnen") }
+                    }
+                    if let ref = day.nextRef {
+                        Button { onOpen(ref) } label: { pill("arrow.up.right", "Öffnen") }
+                            .buttonStyle(.plain)
+                            .accessibilityValue(day.nextTitle)
+                    }
+                }
+                .padding(.top, 4)
+            }
+        }
+    }
+
+    private func pill(_ icon: String, _ text: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 13, weight: .semibold))
+            Text(text).font(.system(size: 14, weight: .semibold))
+        }
+        .foregroundStyle(Theme.onHeroSilver)
+        .padding(.horizontal, 14)
+        .frame(height: 36)
+        .background(Theme.onHeroSilver.opacity(0.14), in: Capsule())
+        .overlay(Capsule().stroke(Theme.onHeroSilver.opacity(0.22), lineWidth: 1))
+    }
+}
+
 private struct OvBadge: View {
     let icon: String
     let n: Int
@@ -993,6 +1142,8 @@ private struct OvWeekPicker: View {
     let windowStart: Date
     /// Neues Layout: Chip als Kapsel statt Trapez.
     var capsule = false
+    /// Auf dem dunklen Kopf (neues Layout): helle Schrift statt `text`.
+    var onHero = false
     var onSelect: (Date) -> Void
 
     // Stellschrauben
@@ -1017,6 +1168,8 @@ private struct OvWeekPicker: View {
     @State private var haptic = 0
     @State private var settle: Task<Void, Never>?
 
+    private var ink: Color { onHero ? Theme.onHeroSilver : Theme.text }
+    private var inkMuted: Color { onHero ? Theme.onHeroSilverMuted : Theme.textMuted }
     private var gap: CGFloat { (Self.step - Self.numberWidth) * Self.chipGapFactor }
     private func edge(_ half: CGFloat) -> CGFloat { half + gap + Self.numberWidth / 2 }
 
@@ -1089,7 +1242,7 @@ private struct OvWeekPicker: View {
             tickOnce()
             onSelect(w.start)
         } label: {
-            DotMatrixText(text: "\(w.number)", height: 10.5, color: w.isCurrent ? Theme.text : Theme.textMuted)
+            DotMatrixText(text: "\(w.number)", height: 10.5, color: w.isCurrent ? ink : inkMuted)
                 .frame(width: 44, height: Self.height)
                 .contentShape(Rectangle())
         }
@@ -1106,10 +1259,10 @@ private struct OvWeekPicker: View {
         return HStack(spacing: 8) {
             Text("KW")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Theme.textMuted)
+                .foregroundStyle(inkMuted)
             ForEach(Array(nums.enumerated()), id: \.offset) { i, n in
-                if i > 0 { DotMatrixText(text: "-", height: 7, color: Theme.textMuted) }
-                DotMatrixText(text: "\(n)", height: 12, color: Theme.text)
+                if i > 0 { DotMatrixText(text: "-", height: 7, color: inkMuted) }
+                DotMatrixText(text: "\(n)", height: 12, color: ink)
             }
         }
         .padding(.horizontal, 22)

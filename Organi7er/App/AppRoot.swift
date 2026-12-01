@@ -95,6 +95,13 @@ struct AppRoot: View {
         .onChange(of: newLayout) { _, on in if !on { menuOpen = false; menuMounted = false } }
     }
 
+    /// Neues Layout: Platz der früheren Datumsleiste unter dem Composer ist weg (Composer rückt nach unten, Kopf wächst).
+    private var freed: CGFloat { newLayout ? DayEdgePicker.freedHeight : 0 }
+
+    /// Neues Layout: Abstand Unterkante Composer → Geräterand, wie Apple es macht: mit Home-Indikator folgt er dem
+    /// Rand-Inset (iPhone ohne Home-Taste: 34 pt Inset → 26 pt), ohne (iPhone SE) 16 pt.
+    private var composerEdge: CGFloat { safeBottom > 0 ? max(safeBottom - 8, 20) : 16 }
+
     /// Die Übersicht samt Kopf, Composer und Navigation (wird beim Öffnen des Menüs als Ganzes verschoben).
     private var appBody: some View {
         ZStack {
@@ -108,7 +115,22 @@ struct AppRoot: View {
                 case .contacts: ContactsScreen(scrollToTopTick: reselectTick, openSearch: { search.open(byPull: false) }, openSettings: { showSettings = true })
                 }
             }
-            .safeAreaPadding(.bottom, 72 + BottomNav.composerBottom - 30) // 30 = bisheriger Abstand Composer → Geräterand
+            .safeAreaPadding(.bottom, newLayout ? 72 + composerEdge - 22 : 72 + BottomNav.composerBottom - 30) // 30 = bisheriger Abstand Composer → Geräterand
+        }
+        .overlay(alignment: .leading) {
+            // Neues Layout: vom linken Rand nach rechts wischen öffnet das Menü (auf allen Reiterseiten).
+            if newLayout && !menuOpen {
+                Color.clear
+                    .frame(width: 22)
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .gesture(
+                        DragGesture(minimumDistance: 12)
+                            .onEnded { v in
+                                if v.translation.width > 40 && abs(v.translation.width) > abs(v.translation.height) { openMenu() }
+                            }
+                    )
+            }
         }
         .overlay(alignment: .top) {
             // Neues Layout: fester Kopf über dem Inhalt (Menü, x7 + Schalter bzw. Titel, Profil).
@@ -133,11 +155,11 @@ struct AppRoot: View {
                contactMode: tab == .contacts, onSubmitContact: { QuickCapture.saveContact(name: $0, in: context) },
                onSearch: { search.open(byPull: false) })
             .padding(.horizontal, 12)
-            .background(alignment: .top) { ComposerFade(tab: tab, bottomDistance: BottomNav.composerBottom - 8) }
+            .background(alignment: .top) { ComposerFade(tab: tab, bottomDistance: newLayout ? composerEdge : BottomNav.composerBottom - 8) }
             // Ohne Tastatur: negativer Wert rückt den Composer näher an den Geräterand.
             // Mit Tastatur oder Datum-Panel: 8 pt über deren Oberkante. Die Tastatur-Safe-Area wird ignoriert,
             // der Abstand kommt immer aus der gemerkten Höhe -> beim Umschalten kein Springen.
-            .padding(.bottom, raised ? lift - safeBottom + 8 : BottomNav.composerBottom - 8 - safeBottom)
+            .padding(.bottom, raised ? lift - safeBottom + 8 : (newLayout ? composerEdge : BottomNav.composerBottom - 8) - safeBottom)
             .animation(.smooth(duration: 0.25), value: raised)
             .animation(.smooth(duration: 0.35), value: lift)
         }
@@ -146,11 +168,8 @@ struct AppRoot: View {
             // blendet aus, sobald der Composer aktiv ist.
             Group {
                 if newLayout {
-                    // Neues Layout: Navigation liegt im Menü. Unten steht die Datumsleiste (4 pt höher als die Reiter-Icons),
-                    // nur dort, wo ein Tag gewählt wird (Übersicht, Termine).
-                    if tab == .overview || tab == .events {
-                        DateNav().padding(.bottom, BottomNav.bottomGap + 4 - safeBottom)
-                    }
+                    // Neues Layout: Navigation liegt im Menü, unten steht nichts mehr (Edge-Picker: eigenes Overlay).
+                    EmptyView()
                 } else {
                     BottomNav(tab: $tab, openSettings: { showSettings = true }, onReselect: { reselectTick &+= 1 })
                         .padding(.bottom, BottomNav.bottomGap - safeBottom)
@@ -159,6 +178,16 @@ struct AppRoot: View {
             .opacity(raised || composerActive ? 0 : 1)
             .allowsHitTesting(!(raised || composerActive))
             .animation(.easeOut(duration: 0.15), value: raised || composerActive)
+        }
+        .overlay(alignment: .trailing) {
+            // Edge-Picker am rechten Rand (Tag wählen), nur wo ein Tag gewählt wird (Übersicht, Termine).
+            if newLayout && (tab == .overview || tab == .events) {
+                DayEdgePicker()
+                    .offset(y: 24)
+                    .opacity(raised || composerActive ? 0 : 1)
+                    .allowsHitTesting(!(raised || composerActive))
+                    .animation(.easeOut(duration: 0.15), value: raised || composerActive)
+            }
         }
         .overlay(alignment: .bottom) {
             // Datum-Panel (über dem Composer-Unterbau): nimmt genau den Platz der Tastatur ein (gleiche Höhe, ganz unten).
