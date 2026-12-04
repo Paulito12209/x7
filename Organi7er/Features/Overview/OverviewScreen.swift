@@ -182,7 +182,7 @@ struct OverviewScreen: View {
         // 8 + 42 + 4 + 28: gleiche Oberkante wie die Überschrift im `ScreenHeader` (Platz für den festen Kopf).
         HStack(alignment: .center, spacing: 12) {
             Text("Übersicht")
-                .font(.system(size: 40, weight: .semibold)).tracking(-1.4)
+                .font(.system(size: 36, weight: .semibold)).tracking(-1.26)
                 .foregroundStyle(Theme.onHeroSilver)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -191,7 +191,7 @@ struct OverviewScreen: View {
             if let day { OvHeroCounters(events: day.events, tasks: day.tasks, notes: day.notes) }
         }
         .padding(.horizontal, Theme.margin)
-        .padding(.top, 82)
+        .padding(.top, 80) // 32 pt von der Unterkante der Kopfzeile (48 pt unter der Safe Area) bis Oberkante der Titelzeile (Container mit Zählern); 8 + 40 + 4 + 28, gleich wie `ScreenHeader`
         // KW-Zeile als Pille (36 pt hoch), 16 pt unter der Überschrift, über die ganze Breite.
         OvWeekPicker(
             weeks: weeks,

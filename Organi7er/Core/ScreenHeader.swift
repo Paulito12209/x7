@@ -24,7 +24,7 @@ struct ScreenHeader<Eyebrow: View, TitleTrailing: View>: View {
             if newLayout {
                 // Neues Layout: Der Kopf (Menü, x7 + Schalter, Profil) ist fest und liegt in AppRoot (NewHeaderBar).
                 // Hier bleibt nur der Platz der bisherigen Kopfzeile frei, damit der Titel an gleicher Stelle steht.
-                Color.clear.frame(height: 42).accessibilityHidden(true)
+                Color.clear.frame(height: 40).accessibilityHidden(true) // Titelzeile beginnt 32 pt unter der Kopfzeile (8 + 40 + 4 + 28 = 80 ab Safe Area, Kopfzeile endet bei 48)
             } else {
                 topRow
             }
@@ -33,7 +33,7 @@ struct ScreenHeader<Eyebrow: View, TitleTrailing: View>: View {
             if hasEyebrow { eyebrow().padding(.top, 14) }
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(title)
-                    .font(.system(size: 40, weight: .semibold)).tracking(-1.4)
+                    .font(.system(size: 36, weight: .semibold)).tracking(-1.26)
                     .foregroundStyle(Theme.text)
                 Spacer(minLength: 0)
                 titleTrailing()

@@ -27,7 +27,7 @@ struct SplashView: View {
             let fade = 1 - seg(t, eraseEnd + 0.04, fadeT)
             GeometryReader { geo in
                 let g = geo.frame(in: .global)
-                let target = LogoAnchor.rect == .zero ? CGRect(x: g.minX + 18, y: g.minY + 70, width: 42, height: 42) : LogoAnchor.rect
+                let target = LogoAnchor.rect == .zero ? CGRect(x: g.minX + 18, y: g.minY + 70, width: 40, height: 40) : LogoAnchor.rect
                 let finalScale = target.width / markSize
                 let shrink = 0.5 * up + 0.5 * left
                 let s = pulse * (1 - (1 - finalScale) * shrink)

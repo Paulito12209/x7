@@ -127,7 +127,7 @@ struct LayoutSwitch: View {
                         .padding(3)
                         .offset(x: isOn ? 18 : 0)
                 }
-                .padding(.vertical, 10)          // Tippfläche mindestens 44 pt hoch
+                .padding(.vertical, 8)           // Container 40 pt hoch (24 + 2 × 8)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -154,7 +154,7 @@ private struct NewHeaderProfileButton: View {
                     Image(systemName: "person.fill").font(.system(size: 18, weight: .medium))
                 }
             }
-            .frame(width: 44, height: 44)
+            .frame(width: 40, height: 40)
             .tokenFill(.surface, in: Circle())
             .clipShape(Circle())
         }
@@ -176,15 +176,15 @@ struct NewHeaderBar: View {
     @AppStorage("newLayout") private var newLayout = true
     /// Höhe der Statusleiste (Oberkante dieser Kopfzeile auf dem Bildschirm).
     @State private var topInset: CGFloat = 0
-    /// Höhe der Kopfzeile ohne Statusleiste: 44 pt Inhalt + 2 × 6 pt.
-    private static let rowHeight: CGFloat = 56
+    /// Höhe der Kopfzeile ohne Statusleiste: 40 pt Inhalt + 2 × 6 pt.
+    private static let rowHeight: CGFloat = 52
 
     var body: some View {
         let collapsed = search.headerCollapsed
         HStack(spacing: 8) {
             Button(action: openMenu) {
                 MenuMark(color: collapsed ? Theme.text : Theme.onHeroSilver)
-                    .frame(width: 44, height: 44)
+                    .frame(width: 40, height: 40)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -218,7 +218,7 @@ struct NewHeaderBar: View {
             NewHeaderProfileButton(action: openProfile)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 6) // Inhalt (44 pt) mittig in der Kopfzeile
+        .padding(.vertical, 6) // Inhalt (40 pt) mittig in der Kopfzeile
         .background(alignment: .top) {
             // Wie Outlook: im Ruhezustand liegt die Statusleiste direkt auf dem Hero (kein eigenes Band, keine Kante).
             // Beim Hochscrollen (`collapsed`) erscheint der Blur über Statusleiste und Kopfzeile. Kein Auslaufen.
@@ -237,7 +237,7 @@ struct NewHeaderBar: View {
             Color.clear.frame(height: 0)
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { topInset = max($0, 0) }
         }
-        // 8 pt näher an die Statusleiste, wie die native Navigationsleiste. Zuletzt, damit Blur und Messung mitwandern.
-        .offset(y: -8)
+        // 4 pt näher an die Statusleiste, damit es so nativ wie möglich aussieht. Zuletzt, damit Blur und Messung mitwandern.
+        .offset(y: -4)
     }
 }
