@@ -125,9 +125,7 @@ struct SettingsScreen: View {
             .navigationTitle("Einstellungen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Fertig") { dismiss() }.fontWeight(.semibold)
-                }
+                SheetConfirmItem(label: "Fertig") { dismiss() }
             }
             .sheet(isPresented: $showProfile) {
                 SeProfileSheet(name: $profileName, image: $profileImage).appAppearance()
@@ -368,7 +366,7 @@ private struct SeProfileSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Dein Name", text: $name)
+                    TextField(themed: "Dein Name", text: $name)
                 }
                 Section {
                     PhotosPicker(selection: $pick, matching: .images) {
@@ -386,9 +384,7 @@ private struct SeProfileSheet: View {
             .navigationTitle("Profil")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Fertig") { dismiss() }.fontWeight(.semibold)
-                }
+                SheetConfirmItem(label: "Fertig") { dismiss() }
             }
             .onChange(of: pick) { _, item in
                 guard let item else { return }
@@ -456,7 +452,7 @@ private struct SeCalendarsSheet: View {
                     }
                 }
                 Section("Neuer Kalender") {
-                    TextField("Name, z. B. Familie", text: $newName)
+                    TextField(themed: "Name, z. B. Familie", text: $newName)
                     Button("Hinzufügen") { add() }
                         .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
@@ -468,9 +464,7 @@ private struct SeCalendarsSheet: View {
             .navigationTitle("Kalender")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Fertig") { dismiss() }.fontWeight(.semibold)
-                }
+                SheetConfirmItem(label: "Fertig") { dismiss() }
             }
         }
         .presentationDetents([.medium, .large])

@@ -187,7 +187,7 @@ extension View {
 extension View {
     /// Bleibt beim Hochscrollen direkt unter der festen Kopfzeile stehen (neues Layout, Kopfzeile endet 48 pt unter
     /// der Safe Area = Oberkante der ScrollView). Der Inhalt darunter läuft unter dem Element hindurch: Es bekommt
-    /// dieselbe Fläche wie die eingeklappte Kopfzeile (Blur + `bg` zu 80 %), über die volle Breite.
+    /// dieselbe Fläche wie die eingeklappte Kopfzeile (Blur + `bg` zu 80 %), über die volle Breite, sobald es andockt.
     /// Nur in einer vertikalen ScrollView verwenden, deren Oberkante an der Safe Area liegt.
     func stickyBelowHeader(top: CGFloat = 48, bleed: CGFloat = Theme.margin) -> some View {
         self
@@ -198,6 +198,11 @@ extension View {
                     Theme.bg.opacity(0.8)
                 }
                 .padding(.horizontal, -bleed)
+                // Fläche erst beim Andocken einblenden (über 8 pt): Im Dunkelmodus ist der Blur heller als `bg`
+                // und stünde sonst als Streifen im Inhalt.
+                .visualEffect { content, proxy in
+                    content.opacity(min(1, max(0, (top + 8 - proxy.frame(in: .scrollView).minY) / 8)))
+                }
                 .allowsHitTesting(false)
             }
             .padding(.bottom, -8)

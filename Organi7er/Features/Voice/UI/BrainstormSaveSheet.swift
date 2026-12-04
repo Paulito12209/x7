@@ -27,8 +27,8 @@ struct BrainstormSaveSheet: View {
                 Section {
                     Toggle("Als Notiz speichern", isOn: $saveNote)
                     if saveNote {
-                        TextField("Titel", text: $summary.title)
-                        TextField("Zusammenfassung", text: $summary.body, axis: .vertical)
+                        TextField(themed: "Titel", text: $summary.title)
+                        TextField(themed: "Zusammenfassung", text: $summary.body, axis: .vertical)
                             .lineLimit(4...14)
                     }
                 }
@@ -41,7 +41,7 @@ struct BrainstormSaveSheet: View {
                                     Label(s.kind == .task ? "Aufgabe" : "Termin",
                                           systemImage: s.kind == .task ? "checkmark.circle" : "calendar")
                                         .font(.caption).foregroundStyle(Theme.textSoft)
-                                    TextField("Titel", text: $s.title, axis: .vertical)
+                                    TextField(themed: "Titel", text: $s.title, axis: .vertical)
                                 }
                             }
                         }
@@ -60,12 +60,8 @@ struct BrainstormSaveSheet: View {
             .navigationTitle("Brainstorm sichern")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Verwerfen", role: .destructive) { onDone() }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Speichern") { save() }.fontWeight(.semibold).disabled(loading)
-                }
+                SheetCancelItem(label: "Verwerfen") { onDone() }
+                SheetConfirmItem(disabled: loading) { save() }
             }
         }
         .presentationDetents([.large])

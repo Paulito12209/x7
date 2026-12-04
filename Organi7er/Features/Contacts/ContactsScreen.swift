@@ -59,22 +59,7 @@ struct ContactsScreen: View {
 
     private var searchRow: some View {
         HStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Theme.textSoft)
-                TextField("Kontakt suchen", text: $search)
-                    .foregroundStyle(Theme.text)
-                    .submitLabel(.search)
-                if !search.isEmpty {
-                    Button { search = "" } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.textSoft)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Suche leeren")
-                }
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 44)
-            .glassEffect(.regular, in: .capsule)
+            SearchField(prompt: "Kontakt suchen", text: $search)
 
         }
         .padding(.horizontal, Theme.margin)
@@ -238,8 +223,8 @@ struct CtContactDetail: View {
                         .listRowBackground(Color.clear)
                 }
                 Section("Name") {
-                    TextField("Name, z. B. Günther", text: $contact.name)
-                    TextField("Weitere Namen, z. B. Mama, Mutti", text: $aliasText)
+                    TextField(themed: "Name, z. B. Günther", text: $contact.name)
+                    TextField(themed: "Weitere Namen, z. B. Mama, Mutti", text: $aliasText)
                         .onChange(of: aliasText) { _, new in
                             contact.aliases = new.split(separator: ",")
                                 .map { $0.trimmingCharacters(in: .whitespaces) }
@@ -285,7 +270,7 @@ struct CtContactDetail: View {
                     }
                 }
                 Section("Notiz") {
-                    TextField("z. B. mag Rosen", text: $contact.note, axis: .vertical)
+                    TextField(themed: "z. B. mag Rosen", text: $contact.note, axis: .vertical)
                 }
             }
             .scrollContentBackground(.hidden)
@@ -297,9 +282,7 @@ struct CtContactDetail: View {
                     Button(role: .destructive) { confirmDelete = true } label: { Image(systemName: "trash") }
                         .accessibilityLabel("Kontakt löschen")
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Fertig") { dismiss() }.fontWeight(.semibold)
-                }
+                SheetConfirmItem(label: "Fertig") { dismiss() }
             }
             .confirmationDialog("Diesen Kontakt löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Löschen", role: .destructive) {

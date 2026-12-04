@@ -37,7 +37,7 @@ enum Theme {
     static let navInactive = Color(light: 0x68758A, dark: 0xA1AFC5)
     static let textSoft = Color(light: 0x5B6878, dark: 0x8399BE)    // 5,3 / 6,4 (auf fillMuted 4,7 / 5,1)
     /// Platzhalter im Composer: neutrales Grau (die anderen Schriftfarben sind bläulich). Auf Composer-Glas über bg (≈ #26272A / ≈ #F2F3F5):
-    static let textPlaceholder = Color(light: 0x666B74, dark: 0x8E939B) // 4,9 / 5,0
+    static let textPlaceholder = Color(light: 0x666B74, dark: 0x9A9FA7) // hell 4,9 : 1; dunkel auf bg 7,4 / Composer 1E2024 6,1 / Sheet-Zelle 2C2C2E 5,2 : 1
     /// Blau als Schrift/Link/Icon (auf Tag-Fläche 15 %: 5,3 / 5,7).
     static let textAccent = Color(light: 0x1D4ED8, dark: 0x60A5FA)  // 6,2 / 7,7
     /// Notiz-Gelb als Schrift (Tag, „Rückgängig“, Jetzt-Zeit). Dunkel = Notiz-Gelb.
@@ -58,7 +58,7 @@ enum Theme {
 
     /// Silber-Fläche für Composer-Zeile und Diktat-Knopf (auf dem Liquid-Glass-Composer-Bereich, daher selbst kein Glas).
     /// Composer-Zeile einfarbig `fillComposerTop`, Diktat-Knopf Verlauf oben → unten. Schrift darauf `onFillComposer` (= text) bzw. `textPlaceholder`:
-    ///   text: hell 17 : 1 / dunkel 16 : 1; textPlaceholder: hell 4,8 : 1 (auf F1F3F6) / dunkel 5,2 : 1 (auf 1E2024).
+    ///   text: hell 17 : 1 / dunkel 16 : 1; textPlaceholder: hell 4,8 : 1 (auf F1F3F6) / dunkel 6,1 : 1 (auf 1E2024).
     static let fillComposerTop = Color(light: 0xFFFFFF, dark: 0x1E2024)
     static let fillComposerBottom = Color(light: 0xF1F3F6, dark: 0x141518)
     static let onFillComposer = text

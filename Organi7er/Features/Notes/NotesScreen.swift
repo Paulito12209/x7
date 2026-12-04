@@ -109,22 +109,7 @@ struct NotesScreen: View {
 
     private var searchRow: some View {
         HStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Theme.textSoft)
-                TextField("Notiz oder Bild suchen", text: $search, prompt: Text("Notiz oder Bild suchen").foregroundStyle(Theme.textSoft))
-                    .foregroundStyle(Theme.text)
-                    .submitLabel(.search)
-                if !search.isEmpty {
-                    Button { search = "" } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.textSoft)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Suche leeren")
-                }
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 44)
-            .glassEffect(.regular, in: .capsule)
+            SearchField(prompt: "Notiz oder Bild suchen", text: $search)
 
             Menu {
                 Picker("Sortierung", selection: $newestFirst) {
@@ -381,9 +366,7 @@ struct NtNoteDetail: View {
                     }
                     .accessibilityLabel(note.focused ? "Nicht mehr fokussieren" : "Fokussieren")
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Fertig") { dismiss() }.fontWeight(.semibold)
-                }
+                SheetConfirmItem(label: "Fertig") { dismiss() }
             }
             .toolbarBackground(ntPaper, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)

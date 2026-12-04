@@ -518,7 +518,7 @@ struct CalEventSheet: View {
                 }
 
                 Section {
-                    TextField("Was steht an?", text: $title)
+                    TextField(themed: "Was steht an?", text: $title)
                     if !planning {
                         Toggle("Noch ohne feste Zeit", isOn: $draft)
                     }
@@ -544,8 +544,8 @@ struct CalEventSheet: View {
                 }
 
                 Section {
-                    TextField("Ort", text: $location)
-                    TextField("Link, z. B. Meeting-Link", text: $link)
+                    TextField(themed: "Ort", text: $location)
+                    TextField(themed: "Link, z. B. Meeting-Link", text: $link)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -566,7 +566,7 @@ struct CalEventSheet: View {
                 }
 
                 Section {
-                    TextField("Notiz", text: $note, axis: .vertical)
+                    TextField(themed: "Notiz", text: $note, axis: .vertical)
                         .lineLimit(2...6)
                     Toggle(isOn: $focused) {
                         Label("Im Fokus", systemImage: "scope")
@@ -585,13 +585,9 @@ struct CalEventSheet: View {
             .navigationTitle(headline)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Abbrechen") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(planning ? "Planen" : "Speichern") { save() }
-                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
+                SheetCancelItem { dismiss() }
+                SheetConfirmItem(label: planning ? "Planen" : "Speichern",
+                                 disabled: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) { save() }
             }
             .confirmationDialog("Termin löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Löschen", role: .destructive) {

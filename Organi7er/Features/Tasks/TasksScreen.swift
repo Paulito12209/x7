@@ -524,7 +524,7 @@ struct TskSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Was ist zu tun?", text: $title)
+                    TextField(themed: "Was ist zu tun?", text: $title)
                 }
 
                 Section {
@@ -552,7 +552,7 @@ struct TskSheet: View {
                 }
 
                 Section("Liste") {
-                    TextField("z. B. Privat, Arbeit …", text: $listName)
+                    TextField(themed: "z. B. Privat, Arbeit …", text: $listName)
                     if !suggestions.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
@@ -579,7 +579,7 @@ struct TskSheet: View {
                 }
 
                 Section {
-                    TextField("Notiz", text: $note, axis: .vertical)
+                    TextField(themed: "Notiz", text: $note, axis: .vertical)
                         .lineLimit(2...6)
                     Toggle(isOn: $focused) {
                         Label("Im Fokus", systemImage: "scope")
@@ -598,13 +598,9 @@ struct TskSheet: View {
             .navigationTitle(headline)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Abbrechen") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(planning ? "Planen" : "Speichern") { save() }
-                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
+                SheetCancelItem { dismiss() }
+                SheetConfirmItem(label: planning ? "Planen" : "Speichern",
+                                 disabled: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) { save() }
             }
             .confirmationDialog("Aufgabe löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Löschen", role: .destructive) {

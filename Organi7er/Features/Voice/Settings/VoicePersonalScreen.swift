@@ -10,9 +10,9 @@ struct VoicePersonalScreen: View {
     var body: some View {
         Form {
             Section {
-                TextField("Dein Name", text: $userName)
+                TextField(themed: "Dein Name", text: $userName)
                     .textContentType(.givenName)
-                TextField("Name des Assistenten", text: $assistantName)
+                TextField(themed: "Name des Assistenten", text: $assistantName)
             } footer: {
                 Text("Der Assistent begrüßt dich im Brainstorm mit deinem Namen.")
             }
