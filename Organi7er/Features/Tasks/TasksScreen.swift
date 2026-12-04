@@ -83,34 +83,27 @@ struct TasksScreen: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScreenHeader(title: "Aufgaben", openSearch: openSearch, openSettings: openSettings, titleTrailing: {
-                if filter == .active {
-                    Menu {
-                        Picker("Sortieren", selection: $sortByPriority) {
-                            Text("Nach Fälligkeit").tag(false)
-                            Text("Nach Priorität").tag(true)
-                        }
-                    } label: { InlineMenuLabel(sortByPriority ? "Priorität" : "Fälligkeit") }
-                    .accessibilityLabel("Sortieren")
-                }
-            })
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    switch filter {
-                    case .draft: draftList
-                    case .active: activeList
-                    case .done: doneList
+        TitledScrollScreen(title: "Aufgaben", openSearch: openSearch, openSettings: openSettings, titleTrailing: {
+            if filter == .active {
+                Menu {
+                    Picker("Sortieren", selection: $sortByPriority) {
+                        Text("Nach Fälligkeit").tag(false)
+                        Text("Nach Priorität").tag(true)
                     }
-                }
-                .padding(.horizontal, Theme.margin)
-                .padding(.top, 14)
-                .padding(.bottom, Self.listBottomInset)
+                } label: { InlineMenuLabel(sortByPriority ? "Priorität" : "Fälligkeit") }
+                .accessibilityLabel("Sortieren")
             }
-            .scrollIndicators(.hidden)
-            .pullToSearch()
-            .scrollsToTopOnReselect()
+        }) {
+            VStack(alignment: .leading, spacing: 20) {
+                switch filter {
+                case .draft: draftList
+                case .active: activeList
+                case .done: doneList
+                }
+            }
+            .padding(.horizontal, Theme.margin)
+            .padding(.top, 14)
+            .padding(.bottom, Self.listBottomInset)
         }
         .overlay(alignment: .bottom) {
             // Rückgängig-Leiste 10 pt über dem Tab-Container (Abstand ab Geräterand, daher Safe Area ignorieren).

@@ -17,26 +17,30 @@ struct NotesScreen: View {
     @State private var selected: Note?
 
     var body: some View {
-        VStack(spacing: 12) {
-            ScreenHeader(title: "Notizen", openSearch: openSearch, openSettings: openSettings)
-            Picker("Ansicht", selection: $segment) {
-                ForEach(NtSegment.allCases) { Text($0.label).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, Theme.margin)
+        TitledScrollScreen(title: "Notizen", openSearch: openSearch, openSettings: openSettings) {
+            VStack(spacing: 12) {
+                Picker("Ansicht", selection: $segment) {
+                    ForEach(NtSegment.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, Theme.margin)
+                .stickyBelowHeader(bleed: 0) // Ansichtswahl bleibt unter der Kopfzeile stehen
 
-            switch segment {
-            case .draft:
-                draftList
-            case .active:
-                searchRow
-                filterTiles
-                feed
-            case .done:
-                searchRow
-                hint("Abgeschlossene Notizen bleiben durchsuchbar.")
-                feed
+                switch segment {
+                case .draft:
+                    draftList
+                case .active:
+                    searchRow
+                    filterTiles
+                    feed
+                case .done:
+                    searchRow
+                    hint("Abgeschlossene Notizen bleiben durchsuchbar.")
+                    feed
+                }
             }
+            .padding(.top, 12)
+            .padding(.bottom, 16)
         }
         .sheet(item: $selected) { note in NtNoteDetail(note: note).appAppearance() }
     }
@@ -94,17 +98,12 @@ struct NotesScreen: View {
     private var draftList: some View {
         VStack(alignment: .leading, spacing: 12) {
             hint("Schnelle Gedanken, noch ohne Titel oder Ordnung.")
-            ScrollView {
-                if drafts.isEmpty {
-                    hint("Keine Entwürfe.").padding(.top, 20)
-                } else {
-                    rowList(drafts, draft: true)
-                        .padding(.horizontal, Theme.margin)
-                }
+            if drafts.isEmpty {
+                hint("Keine Entwürfe.").padding(.top, 20)
+            } else {
+                rowList(drafts, draft: true)
+                    .padding(.horizontal, Theme.margin)
             }
-            .scrollIndicators(.hidden)
-            .pullToSearch()
-            .scrollsToTopOnReselect()
         }
     }
 
@@ -165,28 +164,22 @@ struct NotesScreen: View {
     }
 
     private var feed: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
-                ForEach(groups) { group in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(dayLabel(group.day))
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Theme.textSoft)
-                            .padding(.horizontal, Theme.margin)
-                        rowList(group.notes, draft: false)
-                            .padding(.horizontal, Theme.margin)
-                    }
-                }
-                if groups.isEmpty {
-                    hint(search.isEmpty ? "Noch keine Notizen." : "Nichts gefunden.")
-                        .padding(.top, 40)
+        LazyVStack(alignment: .leading, spacing: 18) {
+            ForEach(groups) { group in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(dayLabel(group.day))
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.textSoft)
+                        .padding(.horizontal, Theme.margin)
+                    rowList(group.notes, draft: false)
+                        .padding(.horizontal, Theme.margin)
                 }
             }
-            .padding(.bottom, 16)
+            if groups.isEmpty {
+                hint(search.isEmpty ? "Noch keine Notizen." : "Nichts gefunden.")
+                    .padding(.top, 40)
+            }
         }
-        .scrollIndicators(.hidden)
-        .pullToSearch()
-        .scrollsToTopOnReselect()
     }
 
     /// Karten mit gemeinsamer Kontur: oben und unten rund, dazwischen schmale Fugen.

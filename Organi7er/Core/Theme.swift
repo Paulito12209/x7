@@ -114,6 +114,13 @@ enum Theme {
     static let silverInkDeep = Color(light: 0x4A515C, dark: 0x8E96A3)
     static let silverInkLight = Color(light: 0x8C95A3, dark: 0xE3E7EC)
 
+    /// Tab-Container (Termine, Aufgaben): Silber-Tönung auf klarem Glas. Hell 16 % (10 % heller als die frühere 20 %),
+    /// dunkel unverändert 20 %. Darunter Kontrast von `tabInactive`: hell 6,1–5,7 : 1, dunkel 8,4–7,5 : 1.
+    static let tabContainerTint = Color(light: 0x4A515C, dark: 0x8E96A3, lightAlpha: 0.16, darkAlpha: 0.2)
+    /// Schrift der inaktiven Tabs: hell 10 % heller als `textMuted` (#4F596A), dunkel gleich `textMuted`.
+    /// Auf dem Container hell ≥ 5,7 : 1 (Text ≥ 4,5 : 1).
+    static let tabInactive = Color(light: 0x4F596A, dark: 0xB3C2DB)
+
     // MARK: Notizpapier (Detailansicht)
 
     static let paper = Color(light: 0xFBF8EF, dark: 0x1A1814)

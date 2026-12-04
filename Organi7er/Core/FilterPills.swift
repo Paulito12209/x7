@@ -22,13 +22,13 @@ extension EnvironmentValues {
 }
 
 /// Tab-Container hinter dem Composer-Glas: volle Breite, vom Geräterand bis `extraHeight` über den Composer-Bereich,
-/// obere Ecken gerundet, klares Liquid Glass (`.clear`) mit 70 % Reiterfarbe getönt (`pair.fill`): Der Inhalt dahinter
-/// bleibt sichtbar und wird verzerrt, nur blau eingefärbt. Oben darin die Filter-Zeile, 4 pt über dem Composer-Bereich.
-/// Nur die aktive Pille ist gezeichnet: Fläche `surface` mit `onSurface` (≥ 13 : 1). Die übrigen Begriffe stehen direkt
-/// auf dem Glas in `text` (Regel 3: nie Weiß auf Glas). Kontrast, gerechnet mit 70 % Tönung über `bg`
-/// (Inhalt dahinter verschiebt das leicht): hell Termine ≈ #758FC0 → text 5,7 : 1, Aufgaben ≈ #5D80E1 → text 5,0 : 1;
-/// dunkel Termine ≈ #2F4879 → text 8,4 : 1, Aufgaben ≈ #1D48A8 → text 7,7 : 1.
-/// Mehr als 70 % geht nicht: Bei 80 % fiele Aufgaben hell auf 4,1 : 1 (Weiß 4,6, aber nie Weiß auf Glas).
+/// obere Ecken gerundet, Liquid Glass (`.regular`, weicher als `.clear`) mit Silber-Tönung (`tabContainerTint`, hell 16 %, dunkel 20 %): Der Inhalt dahinter wird
+/// weichgezeichnet, der Container hebt sich aber leise vom Inhalt und vom Composer-Bereich ab.
+/// Nach oben wirft er einen 4-pt-Schein in der Reiterfarbe (reine Deko, keine Schrift darauf).
+/// Oben darin die Filter-Zeile, 4 pt über dem Composer-Bereich. Nur die aktive Pille ist gezeichnet, volle Reiterfarbe
+/// `pair.fill` mit `pair.on` (Termine Weiß auf `fillEvent` 5,9 : 1, Aufgaben Weiß auf `fillAccent` 6,7 / 5,2 : 1).
+/// Die übrigen Begriffe treten mit `tabInactive` zurück (Regel 3: nie Weiß auf Glas). Kontrast über `bg` bzw. `surface`:
+/// hell #E4E6E8 / #EDEEEF → 5,7 / 6,1 : 1, dunkel #25262A / #2C2E32 → 8,4 / 7,5 : 1.
 struct TabContainer: View {
     @Binding var selection: StatusFilter
     let pair: TokenPair
@@ -52,8 +52,26 @@ struct TabContainer: View {
         }
         .frame(maxWidth: .infinity)
         .frame(height: areaHeight + Self.extraHeight)
-        .glassEffect(.clear.tint(pair.fill.opacity(0.7)),
-                     in: UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius, style: .continuous))
+        .glassEffect(.regular.tint(Theme.tabContainerTint), in: shape)
+        .background { glow }
+    }
+
+    private var shape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius, style: .continuous)
+    }
+
+    /// Schein in der Reiterfarbe, auf 4 pt begrenzt, leicht nach oben versetzt. Das Innere der Form ist ausgestanzt,
+    /// damit das klare Glas nicht eingefärbt wird; nach unten und zur Seite läuft der Schein aus dem Bildschirm.
+    private var glow: some View {
+        shape.fill(pair.fill)
+            .shadow(color: pair.fill.opacity(0.56), radius: 4, y: -1.5)
+            .mask {
+                Rectangle()
+                    .padding(-40)
+                    .overlay { shape.blendMode(.destinationOut) }
+                    .compositingGroup()
+            }
+            .allowsHitTesting(false)
     }
 
     private var pills: some View {
@@ -67,10 +85,10 @@ struct TabContainer: View {
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 16)
                         .frame(height: Self.pillHeight)
-                        .foregroundStyle(active ? Theme.onSurface : Theme.text)
+                        .foregroundStyle(active ? pair.on : Theme.tabInactive)
                         .background {
                             if active {
-                                Capsule().fill(Theme.surface)
+                                Capsule().fill(pair.fill)
                                     .matchedGeometryEffect(id: "aktiv", in: pillSpace)
                             }
                         }

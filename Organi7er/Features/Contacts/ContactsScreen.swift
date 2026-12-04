@@ -25,10 +25,9 @@ struct ContactsScreen: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
-            ScreenHeader(title: "Kontakte", openSearch: openSearch, openSettings: openSettings, titleTrailing: { importMenu })
-            searchRow
-            ScrollView {
+        TitledScrollScreen(title: "Kontakte", openSearch: openSearch, openSettings: openSettings, titleTrailing: { importMenu }) {
+            VStack(spacing: 12) {
+                searchRow.stickyBelowHeader(bleed: 0) // Suche bleibt unter der Kopfzeile stehen
                 if visible.isEmpty {
                     Text(contacts.isEmpty ? "Noch keine Kontakte. Lege unten im Composer jemanden an oder übernimm Kontakte aus Apple-Kontakte." : "Nichts gefunden.")
                         .font(.subheadline)
@@ -50,9 +49,7 @@ struct ContactsScreen: View {
                     .padding(.bottom, 16)
                 }
             }
-            .scrollIndicators(.hidden)
-            .pullToSearch()
-            .scrollsToTopOnReselect()
+            .padding(.top, 12)
         }
         .sheet(item: $selected) { CtContactDetail(contact: $0).appAppearance() }
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {

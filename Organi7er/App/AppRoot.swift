@@ -194,7 +194,7 @@ struct AppRoot: View {
         }
         .overlay(alignment: .bottom) {
             // Tab-Container (Termine, Aufgaben): hinter dem Composer-Glas, vom Geräterand bis 36 pt über den Composer-Bereich,
-            // klares Liquid Glass mit 70 % Reiterfarbe; die Filter-Zeile darin sitzt 4 pt über dem Composer-Bereich.
+            // Liquid Glass mit Silber-Tönung und 4-pt-Schein in der Reiterfarbe; die Filter-Zeile darin sitzt 4 pt über dem Composer-Bereich.
             // Blendet wie der Glas-Bereich aus, sobald der Composer aktiv ist (Tastatur, Datum-Panel).
             if let selection = tabFilter {
                 TabContainer(selection: selection, pair: tab.pair, areaHeight: composerAreaTop, radius: Self.composerAreaRadius)
@@ -308,9 +308,9 @@ struct AppRoot: View {
             if busy { moreOpen = false }
         }
         .overlay(alignment: .topTrailing) {
-            // Edge-Picker am rechten Rand (Tag wählen), nur wo ein Tag gewählt wird (Übersicht, Termine).
+            // Edge-Picker am rechten Rand (Tag wählen), nur auf der Übersicht. Termine zeigen das Datum neben dem Titel.
             // Feste Lage für alle Geräte: Unterkante dort, wo die untere rechte Rundung des Hero beginnt.
-            if newLayout && (tab == .overview || tab == .events) {
+            if newLayout && tab == .overview {
                 DayEdgePicker()
                     .padding(.top, DayEdgePicker.top)
                     .opacity(raised || composerActive ? 0 : 1)
@@ -340,6 +340,14 @@ struct AppRoot: View {
         .environment(reselect)
         .onChange(of: composerActive || keyboardVisible || showDate, initial: true) { _, busy in
             search.enabled = !busy   // Ziehen nur, wenn kein Composer, keine Tastatur, kein Datum-Panel offen
+        }
+        .onChange(of: tab, initial: true) { _, t in
+            // Composer-Typ folgt dem Reiter: Termine → Termin, Aufgaben → Aufgabe, Notizen → Notiz
+            // (Platzhalter „… anlegen“). Übersicht und Kontakte behalten die zuletzt gewählte Art.
+            switch t {
+            case .events, .tasks, .notes: composerType = t.defaultEntry.rawValue
+            default: break
+            }
         }
         .onChange(of: tab) { _, _ in
             search.progress = 0

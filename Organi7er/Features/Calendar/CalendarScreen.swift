@@ -63,33 +63,32 @@ struct CalendarScreen: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScreenHeader(title: "Termine", openSearch: openSearch, openSettings: openSettings)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    switch filter {
-                    case .draft:
-                        draftList
-                    case .active:
-                        weekStrip
-                        legend
-                        Text(dayTitle)
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(Theme.text)
-                            .padding(.top, 4)
-                        dayList
-                    case .done:
-                        doneList
-                    }
-                }
-                .padding(.horizontal, Theme.margin)
-                .padding(.top, 14)
-                .padding(.bottom, 16 + 60) // Platz für den Tab-Container hinter dem Composer
+        TitledScrollScreen(title: "Termine", openSearch: openSearch, openSettings: openSettings, titleTrailing: {
+            // Kurzes Datum des gewählten Tags („5. Dez.“), nur in der Ansicht „Aktiv“ (dort wählt man den Tag).
+            if filter == .active {
+                Text(selectedDay.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "de_DE"))))
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Theme.textMuted)
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: selectedDay)
+                    .accessibilityLabel(selectedDay.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "de_DE"))))
             }
-            .scrollIndicators(.hidden)
-            .pullToSearch()
-            .scrollsToTopOnReselect()
+        }) {
+            VStack(alignment: .leading, spacing: 14) {
+                switch filter {
+                case .draft:
+                    draftList
+                case .active:
+                    weekStrip.stickyBelowHeader() // Wochenleiste bleibt unter der Kopfzeile stehen
+                    legend
+                    dayList
+                case .done:
+                    doneList
+                }
+            }
+            .padding(.horizontal, Theme.margin)
+            .padding(.top, 14)
+            .padding(.bottom, 16 + 60) // Platz für den Tab-Container hinter dem Composer
         }
         // Datumsleiste unten (neues Layout)
         .onChange(of: selectedDay, initial: true) { _, d in dayNav.day = d }
@@ -130,15 +129,6 @@ struct CalendarScreen: View {
     }
 
     // MARK: Titel und Legende
-
-    private var dayTitle: String {
-        let de = Locale(identifier: "de_DE")
-        let short = selectedDay.formatted(.dateTime.day().month(.abbreviated).locale(de))
-        if calDE.isDateInToday(selectedDay) { return "Heute · \(short)" }
-        if calDE.isDateInTomorrow(selectedDay) { return "Morgen · \(short)" }
-        if calDE.isDateInYesterday(selectedDay) { return "Gestern · \(short)" }
-        return selectedDay.dayTitle
-    }
 
     /// Farblegende der Kalender (wie Android).
     private var legend: some View {

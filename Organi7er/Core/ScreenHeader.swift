@@ -183,3 +183,68 @@ private struct ScrollToTopOnReselect: ViewModifier {
 extension View {
     func scrollsToTopOnReselect() -> some View { modifier(ScrollToTopOnReselect()) }
 }
+
+extension View {
+    /// Bleibt beim Hochscrollen direkt unter der festen Kopfzeile stehen (neues Layout, Kopfzeile endet 48 pt unter
+    /// der Safe Area = Oberkante der ScrollView). Der Inhalt darunter läuft unter dem Element hindurch: Es bekommt
+    /// dieselbe Fläche wie die eingeklappte Kopfzeile (Blur + `bg` zu 80 %), über die volle Breite.
+    /// Nur in einer vertikalen ScrollView verwenden, deren Oberkante an der Safe Area liegt.
+    func stickyBelowHeader(top: CGFloat = 48, bleed: CGFloat = Theme.margin) -> some View {
+        self
+            .padding(.bottom, 8)
+            .background {
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    Theme.bg.opacity(0.8)
+                }
+                .padding(.horizontal, -bleed)
+                .allowsHitTesting(false)
+            }
+            .padding(.bottom, -8)
+            .visualEffect { content, proxy in
+                content.offset(y: max(0, top - proxy.frame(in: .scrollView).minY))
+            }
+            .zIndex(1)
+    }
+}
+
+/// Gemeinsamer Aufbau der Reiterseiten (Termine, Aufgaben, Notizen, Kontakte): eine ScrollView, die mit dem großen
+/// Titel (`ScreenHeader`) beginnt. Der Titel scrollt mit dem Inhalt weg; ab 40 pt zeigt die feste Kopfzeile den Titel
+/// (kein doppelter Titel). Elemente, die unter der Kopfzeile stehen bleiben sollen: `.stickyBelowHeader()`.
+/// Enthält Ziehen zum Suchen, Scrollen nach oben bei erneutem Reitertipp und die Mindesthöhe, damit der Titel auch
+/// bei kurzem Inhalt wegscrollen kann (sonst federt der Inhalt zurück und der Titel bleibt stehen).
+struct TitledScrollScreen<TitleTrailing: View, Content: View>: View {
+    let title: String
+    var openSearch: () -> Void = {}
+    var openSettings: () -> Void = {}
+    @ViewBuilder var titleTrailing: () -> TitleTrailing
+    @ViewBuilder var content: () -> Content
+
+    /// Titelblock im neuen Layout (8 + 40 + 4 + 24 + ~43 pt) minus Kopfzeile (48 pt) plus Abstand zum Inhalt (14 pt).
+    private static var collapseDistance: CGFloat { 86 }
+    @State private var containerHeight: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ScreenHeader(title: title, openSearch: openSearch, openSettings: openSettings, titleTrailing: titleTrailing)
+                content()
+            }
+            // Natürliche Höhe behalten, damit flexible Kinder (Karten) nicht auf die Mindesthöhe gestreckt werden.
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: containerHeight > 0 ? containerHeight + Self.collapseDistance : 0, alignment: .top)
+        }
+        // Gemessen (iPhone SE): Scrollweg = Inhaltshöhe − Containerhöhe; die Insets verlängern ihn hier nicht.
+        .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, h in containerHeight = h }
+        .scrollIndicators(.hidden)
+        .pullToSearch()
+        .scrollsToTopOnReselect()
+    }
+}
+
+extension TitledScrollScreen where TitleTrailing == EmptyView {
+    init(title: String, openSearch: @escaping () -> Void = {}, openSettings: @escaping () -> Void = {},
+         @ViewBuilder content: @escaping () -> Content) {
+        self.init(title: title, openSearch: openSearch, openSettings: openSettings, titleTrailing: { EmptyView() }, content: content)
+    }
+}
