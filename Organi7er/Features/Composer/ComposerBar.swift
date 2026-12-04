@@ -150,14 +150,14 @@ struct ComposerBar: View {
         }
     }
 
-    /// Runder Knopf neben dem Composer (Suche links, Diktat/KI rechts): eigenes Liquid Glass auf dem Glas-Gehäuse.
-    /// Icon darauf `text` (nie Weiß auf Glas).
+    /// Runder Knopf neben dem Composer (Diktat/KI rechts): Silber-Fläche auf dem Glas-Bereich.
+    /// Icon darauf `onFillComposer`.
     private func sideCircle<Content: View>(label: String, action: @escaping () -> Void, @ViewBuilder content: () -> Content) -> some View {
         Button(action: action) {
             content()
                 .frame(width: circleSize, height: circleSize)
                 .contentShape(Circle())
-                .glassEffect(.regular.interactive(), in: Circle())
+                .silverSurface(in: Circle(), gradient: true, glow: true) // kein Glas auf dem Glas-Bereich; wandernder Schein
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -253,7 +253,7 @@ struct ComposerBar: View {
         .padding(.vertical, expanded ? 14 : (newLayout ? 0 : 6))
         .frame(minHeight: expanded ? 0 : (newLayout ? 48 : 64)) // Ruhehöhe: neues Layout 48 pt, sonst 56 + 8 pt
         // Eigener Blur unter dem Glas: Überschriften dahinter werden weichgezeichnet statt verzerrt, der Platzhalter bleibt lesbar.
-        .modifier(ComposerCardSurface(newLayout: newLayout, shape: shape))
+        .modifier(ComposerCardSurface(newLayout: newLayout, expanded: expanded, shape: shape))
         .animation(.smooth(duration: 0.3), value: expanded)
         .animation(.snappy, value: listening)
         .animation(.snappy, value: hasText)
@@ -1121,12 +1121,16 @@ struct ComposerDatePanel: View {
 
 
 /// Fläche der Composer-Karte: neues Layout Liquid Glass (liegt auf dem Glas-Gehäuse), sonst Blur + Glas.
-private struct ComposerCardSurface<S: Shape>: ViewModifier {
+private struct ComposerCardSurface<S: InsettableShape>: ViewModifier {
     let newLayout: Bool
+    let expanded: Bool
     let shape: S
 
     func body(content: Content) -> some View {
-        if newLayout {
+        if newLayout && !expanded {
+            // Ruhezustand: liegt auf dem Liquid-Glass-Bereich, daher Silber-Fläche statt Glas auf Glas.
+            content.silverSurface(in: shape)
+        } else if newLayout {
             content.glassEffect(.regular, in: shape)
         } else {
             // Eigener Blur unter dem Glas: Überschriften dahinter werden weichgezeichnet statt verzerrt, der Platzhalter bleibt lesbar.

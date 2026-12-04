@@ -56,7 +56,17 @@ enum Theme {
 
     static let onSurface = text
 
-    /// Neutrale Chips, Icon-Kacheln, Segment-Untergründe.
+    /// Silber-Fläche für Composer-Zeile und Diktat-Knopf (auf dem Liquid-Glass-Composer-Bereich, daher selbst kein Glas).
+    /// Composer-Zeile einfarbig `fillComposerTop`, Diktat-Knopf Verlauf oben → unten. Schrift darauf `onFillComposer` (= text) bzw. `textPlaceholder`:
+    ///   text: hell 17 : 1 / dunkel 16 : 1; textPlaceholder: hell 4,8 : 1 (auf F1F3F6) / dunkel 5,2 : 1 (auf 1E2024).
+    static let fillComposerTop = Color(light: 0xFFFFFF, dark: 0x1E2024)
+    static let fillComposerBottom = Color(light: 0xF1F3F6, dark: 0x141518)
+    static let onFillComposer = text
+    /// Punktraster auf der Composer-Fläche (wie die Hero-Landschaft), sehr dezent. Reine Deko.
+    static let dotComposer = Color(light: 0x0B1220, dark: 0xFFFFFF, lightAlpha: 0.10, darkAlpha: 0.10)
+    /// Wandernder heller Schein im Diktat-Knopf: etwas heller als die Fläche, kein Lichtpunkt. Reine Deko.
+    static let glowComposer = Color(light: 0xFFFFFF, dark: 0x4A4E57)
+
     static let fillMuted = Color(light: 0xE6E9EE, dark: 0x26282D)
     static let onFillMuted = text                                   // 15,4 / 13,7
 
