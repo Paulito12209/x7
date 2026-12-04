@@ -110,8 +110,11 @@ struct AppRoot: View {
             && !Calendar.current.isDateInToday(dayNav.day)
     }
 
-    /// Neues Layout: Höhe des Glas-Unterbaus ab Geräterand = Randabstand + 52 pt Composer + 8 pt.
-    static func composerAreaHeight(edge: CGFloat) -> CGFloat { edge + 52 + 8 }
+    /// Neues Layout: Höhe des Liquid-Glass-Composer-Bereichs ab Geräterand = Randabstand + 48 pt Composer + 8 pt Innenabstand oben.
+    static func composerAreaHeight(edge: CGFloat) -> CGFloat { edge + 48 + 8 }
+
+    /// Neues Layout: Eckradius oben am Composer-Bereich.
+    static let composerAreaRadius: CGFloat = 32
 
     /// Neues Layout: Seitenabstand der Composer-Zeile zum Geräterand (alle Geräte).
     static let sideInset: CGFloat = 20
@@ -123,21 +126,8 @@ struct AppRoot: View {
     /// Neues Layout: Unterkante Composer → Geräterand = Randabstand + 40 pt Icon-Leiste + 8 pt.
     private var composerEdge: CGFloat { navBottom + NavIconRow.height + 8 }
 
-    /// Deckkraft-Verlauf des Blur-Unterbaus (Maske, nur Alpha): Oberkante 0 %, auf Höhe der Mitte der
-    /// Composer-Zeile 50 %, von dort bis zum Geräterand 50 → 100 %.
-    private var housingMask: LinearGradient {
-        LinearGradient(stops: [
-            .init(color: .black.opacity(0), location: 0),   // color-check: ok (Maske, nur Alpha)
-            .init(color: .black.opacity(0.5), location: housingMid), // color-check: ok (Maske, nur Alpha)
-            .init(color: .black, location: 1),              // color-check: ok (Maske, nur Alpha)
-        ], startPoint: .top, endPoint: .bottom)
-    }
-
-    /// Lage der Composer-Mitte im Unterbau (0 = Oberkante, 1 = Geräterand).
-    private var housingMid: CGFloat { (8 + 52 / 2) / Self.composerAreaHeight(edge: composerEdge) }
-
-    /// Neues Layout: Seitenabstand der Reiter-Leiste (erster und letzter Reiter) zum Geräterand.
-    static let navSideInset: CGFloat = 24
+    /// Neues Layout: Seitenabstand der Reiter-Leiste (Feldkante) zum Geräterand; Icon-Kante = 28 + 12 = 40 pt.
+    static let navSideInset: CGFloat = 28
 
     /// Die Übersicht samt Kopf, Composer und Navigation (wird beim Öffnen des Menüs als Ganzes verschoben).
     private var appBody: some View {
@@ -185,22 +175,20 @@ struct AppRoot: View {
                 }
             }
             // Feld reicht von der Pillen-Oberkante bis zur Mitte des Composers und schneidet ab: Die Pille verschwindet hinter ihm.
-            .frame(maxWidth: .infinity, minHeight: 40 + 12 + 8 + 26, maxHeight: 40 + 12 + 8 + 26, alignment: .top)
+            .frame(maxWidth: .infinity, minHeight: 40 + 12 + 8 + 24, maxHeight: 40 + 12 + 8 + 24, alignment: .top)
             .clipped()
-            .padding(.bottom, composerEdge - safeBottom + 26)
+            .padding(.bottom, composerEdge - safeBottom + 24)
             .animation(.smooth(duration: 0.35), value: showTodayPill)
         }
         .overlay(alignment: .bottom) {
-            // Neues Layout: Blur-Unterbau (kein Liquid Glass) um Composer und Icon-Leiste, volle Breite bis zum Geräterand,
-            // Oberkante 8 pt über dem Composer, Deckkraft-Verlauf von oben (0 %) nach unten (100 %, `housingMask`).
-            // Bewusst leicht durchsichtig: Inhalt dahinter bleibt erahnbar, die Icons bleiben lesbar (Theme.bg 55 %).
+            // Neues Layout: Composer-Bereich als Liquid Glass um Composer und Icon-Leiste, volle Breite bis zum Geräterand,
+            // oben 8 pt über dem Composer, obere Ecken gerundet. Text/Icons darauf: `text`/`navInactive` (Regel 3).
             // Blendet aus, sobald Tastatur oder Datum-Panel den Composer anheben.
             if newLayout {
-                ZStack {
-                    Rectangle().fill(.thinMaterial) // stärkerer Blur als ultraThin
-                    Theme.bg.opacity(0.55)
-                }
-                    .mask(housingMask)
+                Color.clear
+                    .glassEffect(.regular, in: UnevenRoundedRectangle(topLeadingRadius: Self.composerAreaRadius,
+                                                                      topTrailingRadius: Self.composerAreaRadius,
+                                                                      style: .continuous))
                     .frame(height: Self.composerAreaHeight(edge: composerEdge))
                     .padding(.bottom, -safeBottom)
                     .opacity(raised || composerActive ? 0 : 1)
@@ -241,7 +229,7 @@ struct AppRoot: View {
                     // Neues Layout: reine Icons unter dem Composer, 8 pt darunter, `navBottom` über dem Geräterand.
                     NavIconRow(tab: $tab, moreOpen: $moreOpen, onReselect: { reselect.fire() },
                                onSearch: { search.open(byPull: false) })
-                        .padding(.horizontal, Self.navSideInset) // erster und letzter Reiter 24 pt vom Geräterand
+                        .padding(.horizontal, Self.navSideInset) // erstes und letztes Icon 40 pt vom Geräterand (28 + 12 im 44-pt-Feld)
                         .padding(.bottom, navBottom - safeBottom)
                 } else {
                     BottomNav(tab: $tab, openSettings: { showSettings = true }, onReselect: { reselect.fire() })

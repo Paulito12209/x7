@@ -126,13 +126,14 @@ struct ComposerBar: View {
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: expanded ? 28 : 32, style: .continuous) }
 
     /// Ruhezustand im neuen Layout: kleinere Knöpfe (40 statt 44 pt).
-    /// Neues Layout: alle Knöpfe und der Composer 52 pt hoch, Icons 18 pt.
+    /// Neues Layout: Composer-Zeile und Wave-Knopf 48 pt hoch.
     private var compact: Bool { newLayout && !expanded }
-    /// Neues Layout: Knopfflächen im Composer 40 pt (Icon 18 pt, ohne sichtbare Fläche), Composer 52 pt hoch.
+    /// Neues Layout: Knopfflächen im Composer 40 pt (Icon 18 pt, ohne sichtbare Fläche), Composer 48 pt hoch.
     private var buttonSize: CGFloat { newLayout ? 36 : 44 }
     /// Icons im Composer (Kamera, Fotos, Plus, Senden): 16 pt. Die Such- und Wave-Knöpfe außen behalten 18 pt.
     private var composerIcon: CGFloat { newLayout ? 16 : 22 }
-    private var circleSize: CGFloat { 52 }
+    /// Wave-Knopf rechts neben dem Composer: 48 pt (gleich hoch wie die Composer-Zeile).
+    private var circleSize: CGFloat { 48 }
     private var iconSize: CGFloat { newLayout ? 18 : 22 }
 
     var body: some View {
@@ -177,6 +178,8 @@ struct ComposerBar: View {
             // Eingabezeile. Das Titel-Textfeld bleibt an derselben Stelle, damit der Fokus beim Umschalten erhalten bleibt.
             HStack(alignment: .center, spacing: compact ? 4 : 8) {
                 if !expanded && !contactMode && !newLayout { cameraButton }
+                // Neues Layout: Plus links, konzentrisch in der Rundung (36 pt Knopf, 6 pt Rand bei 48 pt Höhe), 4 pt bis zum Text.
+                if !expanded && !contactMode && newLayout { attachMenu }
 
                 TextField("", text: $text, prompt: Text(listening ? "hört zu …" : (newLayout ? newPlaceholder : (contactMode ? "Neuer Kontakt …" : entryType.placeholder))).foregroundStyle(listening ? Theme.textAccent : Theme.textPlaceholder), axis: .vertical)
                     .lineLimit(1...6)
@@ -188,7 +191,7 @@ struct ComposerBar: View {
                     .focused($field, equals: .title)
                     .submitLabel(.send)
                     .onSubmit(submit)
-                    .frame(maxWidth: .infinity, minHeight: newLayout ? 52 : 44, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: newLayout ? 48 : 44, alignment: .leading)
                     // Ruhezustand: unsichtbare Fläche über dem Textfeld. Beim Berühren erscheint der Backdrop sofort,
                     // beim Loslassen wird das Textfeld fokussiert (Tastatur kommt).
                     .overlay {
@@ -203,11 +206,10 @@ struct ComposerBar: View {
 
                 if !expanded {
                     if newLayout && !contactMode && !hasText {
-                        // Rechts im Composer: Kamera, Fotos (direkt aus der Mediathek), Plus (Popup).
+                        // Rechts im Composer: Kamera, Fotos (direkt aus der Mediathek). Plus sitzt links.
                         HStack(spacing: 0) {
                             cameraButton
                             photosButton
-                            attachMenu
                         }
                     } else {
                         trailingButton
@@ -246,10 +248,10 @@ struct ComposerBar: View {
                 toolRow
             }
         }
-        .padding(.leading, expanded ? 14 : (newLayout ? 16 : 10))
+        .padding(.leading, expanded ? 14 : (newLayout ? (contactMode ? 16 : 6) : 10))
         .padding(.trailing, expanded ? 14 : (newLayout ? 4 : 10))
         .padding(.vertical, expanded ? 14 : (newLayout ? 0 : 6))
-        .frame(minHeight: expanded ? 0 : (newLayout ? 52 : 64)) // Ruhehöhe: neues Layout 52 pt, sonst 56 + 8 pt
+        .frame(minHeight: expanded ? 0 : (newLayout ? 48 : 64)) // Ruhehöhe: neues Layout 48 pt, sonst 56 + 8 pt
         // Eigener Blur unter dem Glas: Überschriften dahinter werden weichgezeichnet statt verzerrt, der Platzhalter bleibt lesbar.
         .modifier(ComposerCardSurface(newLayout: newLayout, shape: shape))
         .animation(.smooth(duration: 0.3), value: expanded)

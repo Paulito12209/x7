@@ -2,8 +2,8 @@ import SwiftUI
 
 /// Neues Layout: Navigation als reine Icons unter dem Composer, auf dem Blur-Unterbau (AppRoot).
 /// Von links: Übersicht, Termine, Aufgaben, Chevron-Feld (Kontakte, Notizen → `MoreNavPanel`), Suche.
-/// Icons 20 pt, Trefferfläche 40 pt hoch, volle Feldbreite. Aktives Feld: Kapsel `fillMuted` mit `onFillMuted`,
-/// inaktiv `textMuted` direkt auf dem Blur (Regel 2/3 in CLAUDE.md; reine Icons ≥ 3 : 1).
+/// Icons 20 pt, Trefferfläche 40 pt hoch, Felder 44 pt breit. Keine Kapsel: aktiv `text` (semibold),
+/// inaktiv `navInactive` direkt auf dem Blur (Regel 3 in CLAUDE.md; reine Icons ≥ 3 : 1).
 struct NavIconRow: View {
     @Binding var tab: AppTab
     @Binding var moreOpen: Bool
@@ -12,6 +12,7 @@ struct NavIconRow: View {
 
     static let height: CGFloat = 40
     static let iconSize: CGFloat = 20
+    static let slotWidth: CGFloat = 44
     /// Reiter im Chevron-Feld.
     static let more: [AppTab] = [.contacts, .notes]
 
@@ -19,11 +20,17 @@ struct NavIconRow: View {
     @State private var haptic = 0
 
     var body: some View {
-        HStack(spacing: 2) {
+        // Space-between: Felder fix 44 pt breit, gleich verteilt. Äußere Icon-Kanten 40 pt vom Geräterand
+        // (AppRoot.navSideInset 28 + (44 − 20) / 2).
+        HStack(spacing: 0) {
             item(.overview)
+            Spacer(minLength: 0)
             item(.events)
+            Spacer(minLength: 0)
             item(.tasks)
+            Spacer(minLength: 0)
             moreItem
+            Spacer(minLength: 0)
             searchItem
         }
         .frame(height: Self.height)
@@ -33,9 +40,8 @@ struct NavIconRow: View {
     /// Feld mit Kapsel, wenn aktiv.
     private func slot<Label: View>(active: Bool, @ViewBuilder label: () -> Label) -> some View {
         label()
-            .foregroundStyle(active ? Theme.onFillMuted : Theme.textMuted)
-            .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height)
-            .background { if active { Capsule().fill(Theme.fillMuted) } }
+            .foregroundStyle(active ? Theme.text : Theme.navInactive)
+            .frame(width: Self.slotWidth, height: Self.height)
             .contentShape(Rectangle())
     }
 
