@@ -33,6 +33,11 @@ struct OverviewScreen: View {
     @State private var focusKind: EntryType?
     /// „Zuletzt“: true = zuletzt erstellt (Standard), false = zuletzt geöffnet.
     @State private var feedCreated = true
+    /// Unterkante der KW-Pille im Kopf (Koordinaten des Kopfes = ab Oberkante Safe Area). Startwert ≈ 76 + 43 + 16 + 36.
+    @State private var kwBottom: CGFloat = 171
+    /// Eintrag, dessen Löschen gerade bestätigt werden soll (Menü der „Als Nächstes“-Karte).
+    @State private var pendingDelete: OvRef?
+    @Environment(\.modelContext) private var context
 
     var body: some View {
         let now = Date.now
@@ -105,6 +110,38 @@ struct OverviewScreen: View {
             TskSheet(task: t, planning: false, listNames: listNames).appAppearance()
         }
         .sheet(item: $openNote) { n in NtNoteDetail(note: n).appAppearance() }
+        .confirmationDialog(pendingDelete?.deleteTitle ?? "", isPresented: Binding(
+            get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }
+        ), titleVisibility: .visible, presenting: pendingDelete) { ref in
+            Button("Löschen", role: .destructive) { withAnimation(.snappy) { delete(ref) } }
+        }
+    }
+
+    // MARK: Aktionen der „Als Nächstes“-Karte
+
+    private func heroAction(_ action: OvHeroAction, _ ref: OvRef) {
+        switch (action, ref) {
+        case (.edit, _): open(ref)
+        case (.done, .task(let t)):
+            withAnimation(.snappy) { t.status = .done; t.doneAt = .now }
+        case (.tomorrow, .task(let t)):
+            // Auf den Tag nach dem gewählten Tag, Uhrzeit bleibt.
+            let due = t.dueAt ?? selected
+            let time = due.timeIntervalSince(ovCal.startOfDay(for: due))
+            if let next = ovCal.date(byAdding: .day, value: 1, to: selected) {
+                withAnimation(.snappy) { t.dueAt = next.addingTimeInterval(time) }
+            }
+        case (.delete, _): pendingDelete = ref
+        default: break
+        }
+    }
+
+    private func delete(_ ref: OvRef) {
+        switch ref {
+        case .event(let e): context.delete(e)
+        case .task(let t): context.delete(t)
+        case .note(let n): context.delete(n)
+        }
     }
 
     /// Pfeile der Datumsleiste: Tag weiter, das Fenster rückt nur mit, wenn der Tag hinausfällt.
@@ -158,6 +195,7 @@ struct OverviewScreen: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: newLayout ? heroMinHeight : nil, alignment: .leading)
+        .coordinateSpace(.named(Self.heroSpace))
         .background(alignment: .top) {
             // Neues Layout: bis zum oberen Geräterand verlängert (Statusleiste liegt auf dem Hero). `ignoresSafeArea` greift
             // im ScrollView-Inhalt nicht, deshalb um die gemessene Höhe der Statusleiste nach oben vergrößert.
@@ -201,21 +239,23 @@ struct OverviewScreen: View {
             }
         )
         .padding(.top, 16) // 16 pt Überschrift → KW-Pille; volle Breite, Pille immer mittig
-        Spacer(minLength: 0) // Der Kopf wächst über die Mindesthöhe (siehe `heroMinHeight`), Eintrag und Wochentage bleiben unten.
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.heroSpace)).maxY } action: { kwBottom = $0 }
+        // „Als Nächstes“ als Liquid-Glass-Karte: 16 pt unter der KW-Pille, senkrecht mittig zum Edge-Picker, rechts 8 pt
+        // vor dem Edge-Picker, links gleich weit vom Rand. Wischen wechselt den Tag.
         if let day {
-            OvHeroNext(day: day, onOpen: { open($0) })
-                .frame(maxWidth: .infinity, minHeight: 96, alignment: .bottomLeading)
-                .padding(.horizontal, Theme.margin)
-                .padding(.top, 36)
-                .contentShape(Rectangle())
+            let top = kwBottom + HeroLayout.cardTopGap
+            OvHeroCard(day: day, onOpen: { open($0) }, onAction: { heroAction($0, $1) }, onStep: { stepDay($0) })
+                .frame(height: max(HeroLayout.cardMinHeight, 2 * (DayEdgePicker.mid - top)))
+                .padding(.horizontal, HeroLayout.cardInset)
+                .padding(.top, HeroLayout.cardTopGap)
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 18).onEnded { v in
                         let dx = v.translation.width
                         if abs(dx) > 40 && abs(dx) > abs(v.translation.height) { stepDay(dx < 0 ? 1 : -1) }
                     }
                 )
-                .accessibilityAdjustableAction { dir in stepDay(dir == .increment ? 1 : -1) }
         }
+        Spacer(minLength: 0) // Der Kopf wächst über die Mindesthöhe (siehe `heroMinHeight`), die Wochentage bleiben unten.
         OvWeekdayRow(days: days) { d in
             withAnimation(.snappy) { selected = d }
         }
@@ -223,6 +263,8 @@ struct OverviewScreen: View {
         .padding(.top, 16) // 16 pt Eintrag → Wochentage
         .padding(.bottom, 24) // 24 pt Wochentage → Unterkante des Kopfes
     }
+
+    private static let heroSpace = "ovHero"
 
     /// Altes Layout, unverändert: Titel „Übersicht“ mit Jahr, sieben Tageskarten, KW-Leiste.
     @ViewBuilder private func legacyHeroContent(days: [OvDay], weeks: [OvWeek]) -> some View {
@@ -460,14 +502,20 @@ struct OverviewScreen: View {
 
             let label: String
             let title: String
+            var kind = ""
+            var time = ""
             if let n = nextEvent, n.allDay {
                 label = "Ganztägig"
+                kind = label
                 title = n.title
             } else if let n = nextEvent {
-                label = (isToday ? "Als Nächstes" : "Erster Termin") + " · " + (n.start?.timeText ?? "")
+                kind = isToday ? "Als Nächstes" : "Erster Termin"
+                time = n.start?.timeText ?? ""
+                label = kind + " · " + time
                 title = n.title
             } else if let t = openTask {
                 label = "Aufgabe"
+                kind = label
                 title = t.title
             } else if day < today {
                 label = ""
@@ -491,6 +539,8 @@ struct OverviewScreen: View {
                 isSelected: ovCal.isDate(day, inSameDayAs: selected),
                 nextLabel: label,
                 nextTitle: title,
+                nextKind: kind,
+                nextTime: time,
                 nextLink: raw.isEmpty ? nil : URL(string: raw),
                 nextRef: nextEvent.map { OvRef.event($0) } ?? openTask.map { OvRef.task($0) },
                 photo: nextEvent?.imageData,
@@ -655,6 +705,9 @@ private struct OvDay: Identifiable {
     /// „Als Nächstes · 10:00“, „Aufgabe“ oder leer.
     let nextLabel: String
     let nextTitle: String
+    /// Für die „Als Nächstes“-Karte getrennt: Art („Als Nächstes“, „Ganztägig“, „Aufgabe“ …) und Uhrzeit („18:30“ oder leer).
+    let nextKind: String
+    let nextTime: String
     let nextLink: URL?
     /// Eintrag, der sich über den Pfeil oben rechts öffnet (nil = nichts zum Öffnen).
     let nextRef: OvRef?
@@ -678,7 +731,20 @@ private enum OvRef {
     case event(Event)
     case task(TaskItem)
     case note(Note)
+
+    var isTask: Bool { if case .task = self { true } else { false } }
+
+    var deleteTitle: String {
+        switch self {
+        case .event: "Termin löschen?"
+        case .task: "Aufgabe löschen?"
+        case .note: "Notiz löschen?"
+        }
+    }
 }
+
+/// Aktionen im ⋯-Menü der „Als Nächstes“-Karte.
+private enum OvHeroAction { case edit, done, tomorrow, delete }
 
 private struct OvEntry: Identifiable {
     let id: PersistentIdentifier
@@ -1053,50 +1119,103 @@ private struct OvHeroCounters: View {
     }
 }
 
-/// Nächster Eintrag des gewählten Tags im Kopf (neues Layout): Zeitzeile, Titel, Knöpfe „Link öffnen“ und „Öffnen“.
-private struct OvHeroNext: View {
+/// „Als Nächstes“-Karte im Kopf (neues Layout): außen Liquid Glass, innen eine matte Karte mit Art, Uhrzeit und Titel des
+/// nächsten Eintrags. Darunter ⋯ (Menü), „Öffnen“ und – nur bei Video-Link – der Link. Leerer Tag: nur die matte Karte.
+private struct OvHeroCard: View {
     let day: OvDay
     var onOpen: (OvRef) -> Void
+    var onAction: (OvHeroAction, OvRef) -> Void
+    var onStep: (Int) -> Void
+
+    private static let outerRadius: CGFloat = 28
+    private static let inset: CGFloat = 8
+    private static let buttonSize: CGFloat = 44
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if !day.nextLabel.isEmpty {
-                Text(day.nextLabel)
-                    .font(.system(size: 14))
-                    .foregroundStyle(Theme.onHeroSilverMuted)
-                    .lineLimit(1)
-            }
-            Text(day.nextTitle)
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(Theme.onHeroSilver)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-            if day.nextLink != nil || day.nextRef != nil {
-                HStack(spacing: 10) {
-                    if let link = day.nextLink {
-                        Link(destination: link) { pill("video.fill", "Link öffnen") }
-                    }
-                    if let ref = day.nextRef {
-                        Button { onOpen(ref) } label: { pill("arrow.up.right", "Öffnen") }
-                            .buttonStyle(.plain)
-                            .accessibilityValue(day.nextTitle)
-                    }
-                }
-                .padding(.top, 4)
-            }
+        VStack(spacing: Self.inset) {
+            info
+            if let ref = day.nextRef { buttons(ref) }
         }
+        .padding(Self.inset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Self.outerRadius, style: .continuous))
     }
 
-    private func pill(_ icon: String, _ text: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: icon).font(.system(size: 13, weight: .semibold))
-            Text(text).font(.system(size: 14, weight: .semibold))
+    /// Matte Innenkarte, Radius konzentrisch zum Glas (28 − 8).
+    private var info: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(day.nextKind)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Theme.onHeroCardMuted)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if !day.nextTime.isEmpty {
+                    DotMatrixText(text: day.nextTime, height: 11, color: Theme.onHeroCard)
+                }
+            }
+            .frame(minHeight: 16)
+            Spacer(minLength: 8)
+            Text(day.nextTitle)
+                .font(.system(size: 28, weight: .semibold))
+                .tracking(-0.6)
+                .foregroundStyle(Theme.onHeroCard)
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
+                .multilineTextAlignment(.leading)
         }
-        .foregroundStyle(Theme.onHeroSilver)
-        .padding(.horizontal, 14)
-        .frame(height: 36)
-        .background(Theme.onHeroSilver.opacity(0.14), in: Capsule())
-        .overlay(Capsule().stroke(Theme.onHeroSilver.opacity(0.22), lineWidth: 1))
+        .id(day.date)
+        .transition(.opacity)
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.heroCardFill, in: RoundedRectangle(cornerRadius: Self.outerRadius - Self.inset, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityAdjustableAction { dir in onStep(dir == .increment ? 1 : -1) }
+    }
+
+    private func buttons(_ ref: OvRef) -> some View {
+        HStack(spacing: Self.inset) {
+            Menu {
+                Button("Bearbeiten", systemImage: "pencil") { onAction(.edit, ref) }
+                if ref.isTask {
+                    Button("Erledigt", systemImage: "checkmark.circle") { onAction(.done, ref) }
+                    Button("Auf morgen", systemImage: "arrow.turn.down.right") { onAction(.tomorrow, ref) }
+                }
+                Divider()
+                Button("Löschen", systemImage: "trash", role: .destructive) { onAction(.delete, ref) }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: Self.buttonSize, height: Self.buttonSize)
+                    .tokenFill(.muted, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Mehr Aktionen")
+
+            Button { onOpen(ref) } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.up.right").font(.system(size: 14, weight: .semibold))
+                    Text("Öffnen").font(.system(size: 15, weight: .semibold))
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: Self.buttonSize)
+                .tokenFill(.inverse, in: Capsule())
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(day.nextTitle)
+
+            if let link = day.nextLink {
+                Link(destination: link) {
+                    Image(systemName: "video.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(width: Self.buttonSize, height: Self.buttonSize)
+                        .tokenFill(.muted, in: Circle())
+                }
+                .accessibilityLabel("Link öffnen")
+            }
+        }
     }
 }
 

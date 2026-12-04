@@ -26,6 +26,7 @@ struct DotMatrixText: View {
         "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
         "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
         "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+        ":": ["0", "0", "1", "0", "1", "0", "0"],   // schmal: eine Spalte
         "-": ["00000", "00000", "00000", "01110", "00000", "00000", "00000"],
     ]
 
@@ -34,10 +35,14 @@ struct DotMatrixText: View {
     private var dotRatio: CGFloat { height < 12 ? 0.86 : 0.72 }
     private var pitch: CGFloat { height / (CGFloat(Self.rows - 1) + dotRatio) }
 
+    /// Spalten eines Zeichens (Ziffern 5, Doppelpunkt 1).
+    private static func width(_ ch: Character) -> Int { glyphs[ch]?.first?.count ?? cols }
+
     private var size: CGSize {
         let n = CGFloat(chars.count)
         guard n > 0 else { return .zero }
-        let w = (n * CGFloat(Self.cols) + (n - 1) * Self.glyphGap - 1) * pitch + pitch * dotRatio
+        let columns = CGFloat(chars.reduce(0) { $0 + Self.width($1) })
+        let w = (columns + (n - 1) * Self.glyphGap - 1) * pitch + pitch * dotRatio
         return CGSize(width: w, height: height)
     }
 
@@ -56,7 +61,7 @@ struct DotMatrixText: View {
                         ctx.fill(Path(ellipseIn: rect), with: .color(color))
                     }
                 }
-                x0 += (CGFloat(Self.cols) + Self.glyphGap) * pitch
+                x0 += (CGFloat(Self.width(ch)) + Self.glyphGap) * pitch
             }
         }
         .frame(width: s.width, height: s.height)

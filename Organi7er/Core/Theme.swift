@@ -154,6 +154,13 @@ enum Theme {
     /// Gedämpfte Schrift auf dem Kopf: hell 6,3 : 1 auf Verlaufsanfang, 8,8 : 1 am Ende; dunkel 7,0 / 9,6 (≥ 4,5).
     static let onHeroSilverMuted = Color(light: 0x3B475A, dark: 0xB3C2DB)
 
+    /// Matte Innenkarte der „Als Nächstes“-Karte im Kopf (liegt auf Liquid Glass). Hell Weiß 72 %, dunkel Graphit 72 %.
+    /// Schrift darauf `onHeroCard` / `onHeroCardMuted`, gerechnet im ungünstigsten Fall (Glas ohne Eigenfarbe über dem Kopf):
+    /// hell auf ≈ F1F3F6 16,8 : 1 / 8,5 : 1; dunkel auf ≈ 1E2024 15,2 : 1 / 9,1 : 1 (≥ 4,5).
+    static let heroCardFill = Color(light: 0xFFFFFF, dark: 0x2A2D33, lightAlpha: 0.72, darkAlpha: 0.72)
+    static let onHeroCard = Color(light: 0x0B1220, dark: 0xF4F7FB)
+    static let onHeroCardMuted = Color(light: 0x3B475A, dark: 0xB3C2DB)
+
     // MARK: Neues Layout (Kopf, Seitenmenü, Fokus-Karte)
 
     /// Heutige Wochenkarte im neuen Layout: in beiden Modi dunkel (Verlauf oben → unten). Schrift darauf: `onFillFocus` / `onFillFocusMuted`.

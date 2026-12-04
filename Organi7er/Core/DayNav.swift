@@ -42,6 +42,13 @@ enum HeroLayout {
     /// 489 − 8: die Kacheln schauen 8 pt über den Glas-Unterbau des Composers (Oberkante 8 pt über dem Composer).
     static let height: CGFloat = 481
     static let cornerRadius: CGFloat = 36
+    /// „Als Nächstes“-Karte: Abstand KW-Pille → Karte, Abstand Karte → Edge-Picker (rechts, links gleich viel vom Rand),
+    /// Mindesthöhe (große Schrift). Die Höhe selbst ergibt sich daraus, dass die Karte senkrecht mittig zum Edge-Picker sitzt.
+    static let cardTopGap: CGFloat = 16
+    static let cardPickerGap: CGFloat = 8
+    static let cardMinHeight: CGFloat = 180
+    /// Seitenrand der Karte, links und rechts gleich: Edge-Picker in Ruhe + Abstand.
+    static var cardInset: CGFloat { DayEdgePicker.restWidth + cardPickerGap }
 }
 
 /// Edge-Picker am rechten Rand (neues Layout): oben das Jahr, in der Mitte der Monat, unten der Tag (Kapsel), alle als
@@ -57,7 +64,9 @@ struct DayEdgePicker: View {
     static let height: CGFloat = 300
     /// Abstand Oberkante Safe Area → Oberkante Picker.
     static var top: CGFloat { HeroLayout.height - HeroLayout.cornerRadius - height }
-    private static let restWidth: CGFloat = 46
+    /// Senkrechte Mitte des Pickers ab Oberkante Safe Area (die „Als Nächstes“-Karte richtet sich danach aus).
+    static var mid: CGFloat { top + height / 2 }
+    static let restWidth: CGFloat = 46
     private static let activeWidth: CGFloat = 96
     private static let stepDistance: CGFloat = 24
 
