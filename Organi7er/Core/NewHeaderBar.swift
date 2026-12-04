@@ -110,7 +110,7 @@ struct DictationMark: View {
     }
 }
 
-/// Schalter „neues Layout“ neben „x7“ (42 × 24 pt). Aus: bisheriges Layout.
+/// Schalter „neues Layout“ im Menü unter den Reitern (42 × 24 pt). Aus: bisheriges Layout.
 struct LayoutSwitch: View {
     @Binding var isOn: Bool
 
@@ -164,7 +164,7 @@ private struct NewHeaderProfileButton: View {
 }
 
 /// Fester Kopf des neuen Layouts. Liegt in `AppRoot` über dem Inhalt, der darunter wegscrollt.
-/// Links Menü, in der Mitte „x7“ + Schalter (ab 40 pt Scrollweg stattdessen der Seitentitel), rechts Profil.
+/// Links Menü, in der Mitte „x7“ (ab 40 pt Scrollweg stattdessen der Seitentitel), rechts Profil.
 /// Hintergrund: im Ruhezustand keiner (der Hero läuft bis zum Geräterand, die Statusleiste liegt darauf),
 /// beim Hochscrollen Blur mit `bg` zu 80 % über Statusleiste und Kopfzeile (kein Auslaufen).
 struct NewHeaderBar: View {
@@ -173,7 +173,6 @@ struct NewHeaderBar: View {
     var openProfile: () -> Void
 
     @Environment(SearchPull.self) private var search
-    @AppStorage("newLayout") private var newLayout = true
     /// Höhe der Statusleiste (Oberkante dieser Kopfzeile auf dem Bildschirm).
     @State private var topInset: CGFloat = 0
     /// Höhe der Kopfzeile ohne Statusleiste: 40 pt Inhalt + 2 × 6 pt.
@@ -197,7 +196,6 @@ struct NewHeaderBar: View {
                         .font(.system(size: 22, weight: .bold)).tracking(-0.4)
                         // Ruhezustand: die Kopfzeile liegt auf dem dunklen Hero, dort helle Schrift (beide Modi).
                         .foregroundStyle(collapsed ? Theme.text : Theme.onHeroSilver)
-                    LayoutSwitch(isOn: $newLayout)
                 }
                 .opacity(collapsed ? 0 : 1)
                 .offset(y: collapsed ? -8 : 0)

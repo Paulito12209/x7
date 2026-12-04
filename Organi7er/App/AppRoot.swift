@@ -81,6 +81,13 @@ struct AppRoot: View {
                     .allowsHitTesting(menuOpen)
             }
             appBody
+                .overlay {
+                    // Offen: Backdrop über dem sichtbaren Streifen der Übersicht (liegt vor dem Clip, folgt also den Rundungen).
+                    Theme.scrim
+                        .ignoresSafeArea()
+                        .opacity(menuOpen ? 1 : 0)
+                        .allowsHitTesting(false)
+                }
                 .clipShape(AppClipShape(radius: menuOpen ? 36 : 0, top: safeTop, bottom: safeBottom))
                 .overlay {
                     // Offen: Tipp auf die Übersicht oder Wischen nach links schließt das Menü.

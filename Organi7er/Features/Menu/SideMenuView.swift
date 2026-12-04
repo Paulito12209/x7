@@ -17,6 +17,7 @@ struct SideMenuView: View {
     @AppStorage("profileName") private var profileName = ""
     @AppStorage("profileImage") private var profileImage = Data()
     @AppStorage("appLanguage") private var language = "de"
+    @AppStorage("newLayout") private var newLayout = true
 
     /// Randfarben des Profilbilds (rechte Kante), daraus startet das Mosaik. nil = kein Bild.
     @State private var edge: MenuImageEdge?
@@ -26,7 +27,8 @@ struct SideMenuView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let bannerH = min(geo.size.height * 0.4, 360)
+            // Mindesthöhe: Inhalt des Banners inkl. Layout-Pille, damit sie auch auf kleinen Geräten Platz hat.
+            let bannerH = max(min(geo.size.height * 0.4, 360), safeTop + 256)
             let mosaicW = max(geo.size.width - width, 0)
             ZStack(alignment: .topLeading) {
                 Theme.drawer
@@ -46,7 +48,7 @@ struct SideMenuView: View {
 
                 VStack(spacing: 0) {
                     MenuBanner(width: width, height: bannerH, safeTop: safeTop,
-                               imageData: profileImage.isEmpty ? nil : profileImage, name: profileName, onEdit: openSettings)
+                               imageData: profileImage.isEmpty ? nil : profileImage, name: profileName, newLayout: $newLayout, onEdit: openSettings)
 
                     // Liste scrollt, falls der Platz nicht reicht; die Fußzeile bleibt immer unten erreichbar.
                     ScrollView {
@@ -65,6 +67,7 @@ struct SideMenuView: View {
                                 }
                             }
                             .padding(.top, 4)
+
                         }
                     }
                     .scrollIndicators(.hidden)
@@ -223,6 +226,7 @@ private struct MenuBanner: View {
     let safeTop: CGFloat
     let imageData: Data?
     let name: String
+    @Binding var newLayout: Bool
     let onEdit: () -> Void
 
     private var shownName: String {
@@ -254,11 +258,28 @@ private struct MenuBanner: View {
                     .lineLimit(1)
                     .padding(.horizontal, 20)
                     .padding(.top, 12)
-                Spacer(minLength: 0)
+                layoutPill
+                    .padding(.top, 16)
+                Spacer(minLength: 16)
             }
         }
         .frame(width: width, height: height)
         .clipped()
+    }
+
+    /// Kleine Glas-Pille unter dem Namen, zentriert: „Neues Layout“ + Schalter, ohne Icon.
+    private var layoutPill: some View {
+        HStack(spacing: 8) {
+            Text("Neues Layout")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Theme.text)
+            LayoutSwitch(isOn: $newLayout)
+                .scaleEffect(0.75)
+                .frame(width: 32, height: 18)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 32)
+        .glassEffect(.regular, in: .capsule)
     }
 
     @ViewBuilder private var background: some View {
