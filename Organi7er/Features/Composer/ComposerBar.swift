@@ -1127,16 +1127,13 @@ private struct ComposerCardSurface<S: InsettableShape>: ViewModifier {
     let shape: S
 
     func body(content: Content) -> some View {
-        if newLayout && !expanded {
-            // Ruhezustand: liegt auf dem Liquid-Glass-Bereich, daher Silber-Fläche statt Glas auf Glas.
-            content.silverSurface(in: shape)
-        } else if newLayout {
-            content.glassEffect(.regular, in: shape)
-        } else {
-            // Eigener Blur unter dem Glas: Überschriften dahinter werden weichgezeichnet statt verzerrt, der Platzhalter bleibt lesbar.
-            content
-                .background { shape.fill(.regularMaterial) }
-                .glassEffect(.regular, in: shape)
-        }
+        // Eine feste Struktur, nur Werte schalten um. Keine if/else-Zweige um `content`: Ein Zweigwechsel bei
+        // `expanded` baut das Textfeld neu auf, es verliert den Fokus, `expanded` springt zurück – Endlosschleife (App hing).
+        content
+            // Alt-Layout: eigener Blur unter dem Glas, Überschriften dahinter werden weichgezeichnet statt verzerrt.
+            .background { if !newLayout { shape.fill(.regularMaterial) } }
+            // Ruhezustand im neuen Layout: liegt auf dem Liquid-Glass-Bereich, daher Silber-Fläche statt Glas auf Glas.
+            .background { if newLayout && !expanded { Color.clear.silverSurface(in: shape) } }
+            .glassEffect(newLayout && !expanded ? .identity : .regular, in: shape)
     }
 }
