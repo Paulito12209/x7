@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Silber-Fläche für Composer-Zeile und Diktat-Knopf, die auf dem Liquid-Glass-Composer-Bereich liegen
-/// (kein Glas auf Glas, kein Schatten, kein Rand). Fläche `fillComposerTop/Bottom` → Schrift `onFillComposer`.
+/// (kein Glas auf Glas, kein Rand, kein äußerer Schatten; 2-pt-Innenschatten). Fläche `fillComposerTop/Bottom` → Schrift `onFillComposer`.
 /// Darauf ein sehr dezentes Punktraster (Anklang an die Hero-Landschaft).
 /// `glow`: ein heller Schein wandert langsam und zufällig wirkend durch die Fläche (Diktat-Knopf).
 struct SilverSurface<S: InsettableShape>: ViewModifier {
@@ -14,10 +14,12 @@ struct SilverSurface<S: InsettableShape>: ViewModifier {
         content
             .background {
                 ZStack {
+                    // Innerer Schatten (2 pt): Rand leicht dunkler, nach innen die volle Fläche.
                     if gradient {
-                        LinearGradient(colors: [Theme.fillComposerTop, Theme.fillComposerBottom], startPoint: .top, endPoint: .bottom)
+                        shape.fill(LinearGradient(colors: [Theme.fillComposerTop, Theme.fillComposerBottom], startPoint: .top, endPoint: .bottom)
+                            .shadow(.inner(color: Theme.shadow, radius: 2)))
                     } else {
-                        Theme.fillComposerTop
+                        shape.fill(Theme.fillComposerTop.shadow(.inner(color: Theme.shadow, radius: 2)))
                     }
                     if glow { ComposerGlow() }
                     ComposerDots()
