@@ -22,10 +22,13 @@ extension EnvironmentValues {
 }
 
 /// Tab-Container hinter dem Composer-Glas: volle Breite, vom Geräterand bis `extraHeight` über den Composer-Bereich,
-/// obere Ecken gerundet, deckend getönt in der Reiterfarbe (`pair.fill`). Oben darin die Filter-Zeile, 8 pt über dem
-/// Composer-Bereich. Nur die aktive Pille ist gezeichnet: Fläche `surface` mit `onSurface` (≥ 13 : 1).
-/// Die übrigen Begriffe stehen direkt auf der Tönung in `pair.on`
-/// (Termine Weiß auf `fillEvent` 5,9 : 1, Aufgaben Weiß auf `fillAccent` 6,7 / 5,2 : 1).
+/// obere Ecken gerundet, klares Liquid Glass (`.clear`) mit 70 % Reiterfarbe getönt (`pair.fill`): Der Inhalt dahinter
+/// bleibt sichtbar und wird verzerrt, nur blau eingefärbt. Oben darin die Filter-Zeile, 4 pt über dem Composer-Bereich.
+/// Nur die aktive Pille ist gezeichnet: Fläche `surface` mit `onSurface` (≥ 13 : 1). Die übrigen Begriffe stehen direkt
+/// auf dem Glas in `text` (Regel 3: nie Weiß auf Glas). Kontrast, gerechnet mit 70 % Tönung über `bg`
+/// (Inhalt dahinter verschiebt das leicht): hell Termine ≈ #758FC0 → text 5,7 : 1, Aufgaben ≈ #5D80E1 → text 5,0 : 1;
+/// dunkel Termine ≈ #2F4879 → text 8,4 : 1, Aufgaben ≈ #1D48A8 → text 7,7 : 1.
+/// Mehr als 70 % geht nicht: Bei 80 % fiele Aufgaben hell auf 4,1 : 1 (Weiß 4,6, aber nie Weiß auf Glas).
 struct TabContainer: View {
     @Binding var selection: StatusFilter
     let pair: TokenPair
@@ -36,9 +39,9 @@ struct TabContainer: View {
     /// Die aktive Pille gleitet beim Umschalten zum neuen Begriff, statt zu springen.
     @Namespace private var pillSpace
 
-    /// Pillenhöhe und Abstände: 8 pt über dem Composer-Bereich, 8 pt bis zur Oberkante des Containers.
-    static let pillHeight: CGFloat = 36
-    static let gap: CGFloat = 8
+    /// Pillenhöhe und Abstände: 4 pt über dem Composer-Bereich, 4 pt bis zur Oberkante des Containers.
+    static let pillHeight: CGFloat = 28
+    static let gap: CGFloat = 4
     /// Überstand des Containers über den Composer-Bereich.
     static var extraHeight: CGFloat { gap + pillHeight + gap }
 
@@ -49,7 +52,8 @@ struct TabContainer: View {
         }
         .frame(maxWidth: .infinity)
         .frame(height: areaHeight + Self.extraHeight)
-        .background(pair.fill, in: UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius, style: .continuous))
+        .glassEffect(.clear.tint(pair.fill.opacity(0.7)),
+                     in: UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius, style: .continuous))
     }
 
     private var pills: some View {
@@ -63,7 +67,7 @@ struct TabContainer: View {
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 16)
                         .frame(height: Self.pillHeight)
-                        .foregroundStyle(active ? Theme.onSurface : pair.on)
+                        .foregroundStyle(active ? Theme.onSurface : Theme.text)
                         .background {
                             if active {
                                 Capsule().fill(Theme.surface)

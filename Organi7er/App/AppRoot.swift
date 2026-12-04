@@ -193,8 +193,8 @@ struct AppRoot: View {
             }
         }
         .overlay(alignment: .bottom) {
-            // Tab-Container (Termine, Aufgaben): hinter dem Composer-Glas, vom Geräterand bis 52 pt über den Composer-Bereich,
-            // getönt in der Reiterfarbe; die Filter-Zeile darin sitzt 8 pt über dem Composer-Bereich.
+            // Tab-Container (Termine, Aufgaben): hinter dem Composer-Glas, vom Geräterand bis 36 pt über den Composer-Bereich,
+            // klares Liquid Glass mit 70 % Reiterfarbe; die Filter-Zeile darin sitzt 4 pt über dem Composer-Bereich.
             // Blendet wie der Glas-Bereich aus, sobald der Composer aktiv ist (Tastatur, Datum-Panel).
             if let selection = tabFilter {
                 TabContainer(selection: selection, pair: tab.pair, areaHeight: composerAreaTop, radius: Self.composerAreaRadius)
