@@ -117,12 +117,12 @@ struct AppRoot: View {
     static let composerAreaRadius: CGFloat = 32
 
     /// Neues Layout: Seitenabstand der Composer-Zeile zum Geräterand (alle Geräte).
-    static let sideInset: CGFloat = 20
+    static let sideInset: CGFloat = 16
 
-    /// Neues Layout: Abstand Unterkante Reiter-Leiste → Geräterand. Eine Regel für alle Geräte: Rand-Inset − 10, mindestens 8.
-    /// iPhone SE (kein Home-Indikator, Inset 0) → 8 pt; iPhones mit Home-Indikator (Inset 34) → 24 pt.
+    /// Neues Layout: Abstand Unterkante Reiter-Leiste → Geräterand.
+    /// iPhone SE (kein Home-Indikator, Inset 0) → 8 pt; iPhones mit Home-Indikator: Rand-Inset − 2 (Inset 34 → 32 pt).
     /// Composer, Glas-Unterbau und Heute-Pille hängen über `composerEdge` daran und rücken mit.
-    private var navBottom: CGFloat { max(safeBottom - 10, 8) }
+    private var navBottom: CGFloat { safeBottom > 0 ? safeBottom - 2 : 8 }
     /// Neues Layout: Unterkante Composer → Geräterand = Randabstand + 40 pt Icon-Leiste + 8 pt.
     private var composerEdge: CGFloat { navBottom + NavIconRow.height + 8 }
 
