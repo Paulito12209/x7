@@ -167,13 +167,6 @@ enum Theme {
     /// Weicher Schatten unter Karten im neuen Layout (leichter als `shadow`).
     static let shadowSoft = Color(light: 0x0D1320, dark: 0x000000, lightAlpha: 0.10, darkAlpha: 0.35)
 
-    // MARK: Edge Picker (Rail)
-
-    /// Abdeckung unter den Icons (Deckkraft setzt der Picker je Zustand).
-    static let railScrim = Color(light: 0xFFFFFF, dark: 0x000000)
-    static let onRail = Color(light: 0x0B1220, dark: 0xFFFFFF)       // ≥ 8,6 / ≥ 9,2 auf allen Reiterfarben
-    static let onRailInactive = Color(light: 0x0B1220, dark: 0xFFFFFF, lightAlpha: 0.6, darkAlpha: 0.6) // ≥ 3,6 / ≥ 4,5
-
     // MARK: Fotos / Medien (bewusst in beiden Modi gleich)
 
     /// Verlauf/Abdunklung über Fotos, Bildbetrachter-Hintergrund.
@@ -186,7 +179,6 @@ enum Theme {
 
     // MARK: Linien, Schatten, Abdunklung
 
-    static let border = Color(light: 0xD5DCE6, dark: 0x1A3665)
     /// Feine Trennlinien und Konturen.
     static let hairline = Color(light: 0x000000, dark: 0xFFFFFF, lightAlpha: 0.12, darkAlpha: 0.12)
     /// Leichte Konturen um gestapelte Karten.
@@ -241,8 +233,6 @@ enum Theme {
     static let decoRainbow: [Color] = [Color(hex: 0xFF4FA3), Color(hex: 0x8B5CF6), Color(hex: 0x3B82F6),
                                        Color(hex: 0xFF9F1C), Color(hex: 0x22C55E), Color(hex: 0xFF4FA3)]
     static let decoLight = Color.white
-    static let decoViolet = Color(hex: 0x8B5CF6)
-    static let decoCyan = Color(hex: 0x22D3EE)
     static let decoBirthday: [Color] = [0xB0303A, 0xB36A1F, 0x9A9A22, 0x2F8F4E, 0x2A6FB0, 0x6A3FB0].map { Color(hex: $0) }
 
     static let margin: CGFloat = 18

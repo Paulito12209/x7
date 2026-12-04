@@ -19,7 +19,7 @@ struct NavIconRow: View {
     @State private var haptic = 0
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             item(.overview)
             item(.events)
             item(.tasks)

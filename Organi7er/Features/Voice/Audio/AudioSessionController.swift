@@ -1,5 +1,4 @@
 import AVFoundation
-import Speech
 
 /// Audio-Session und Berechtigungen. Bewusst `nonisolated`: Callbacks laufen auf Hintergrund-Threads.
 enum AudioSessionController {
@@ -31,12 +30,6 @@ enum AudioSessionController {
     nonisolated static func requestMicrophone() async -> Bool {
         await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
             AVAudioApplication.requestRecordPermission { c.resume(returning: $0) }
-        }
-    }
-
-    nonisolated static func requestSpeech() async -> Bool {
-        await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
-            SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0 == .authorized) }
         }
     }
 

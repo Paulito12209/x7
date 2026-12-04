@@ -87,9 +87,11 @@ struct MenuMark: View {
 /// leichtes Atmen der Punkte (je Punkt versetzt) lassen es schimmern. `active` (Diktat läuft) atmet etwas kräftiger.
 struct DictationMark: View {
     var active = false
+    /// „Bewegung reduzieren“: Schimmer anhalten (spart außerdem die 30 Bilder/s im Dauerlauf).
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30)) { tl in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             let base = DotMarkShape.dictation
             let amp: CGFloat = active ? 0.09 : 0.045
@@ -146,7 +148,7 @@ private struct NewHeaderProfileButton: View {
     var body: some View {
         Button(action: action) {
             Group {
-                if !profileImage.isEmpty, let ui = UIImage(data: profileImage) {
+                if let ui = ImageCache.image(profileImage) {
                     Image(uiImage: ui).resizable().scaledToFill()
                 } else if let initial = profileName.trimmingCharacters(in: .whitespacesAndNewlines).first {
                     Text(String(initial).uppercased()).font(.system(size: 18, weight: .semibold))

@@ -283,7 +283,7 @@ private struct MenuBanner: View {
     }
 
     @ViewBuilder private var background: some View {
-        if let imageData, let ui = UIImage(data: imageData) {
+        if let ui = ImageCache.image(imageData) {
             Color.clear
                 .overlay { Image(uiImage: ui).resizable().scaledToFill().blur(radius: 8).saturation(0.9).scaleEffect(1.08) }
                 .clipped()
@@ -309,7 +309,7 @@ private struct MenuBanner: View {
     private var avatar: some View {
         ZStack {
             Circle().fill(Theme.bannerAvatar)
-            if let imageData, let ui = UIImage(data: imageData) {
+            if let ui = ImageCache.image(imageData) {
                 Image(uiImage: ui).resizable().scaledToFill()
             } else {
                 Text(initials).font(.system(size: 38, weight: .semibold)).foregroundStyle(Theme.bannerInk)

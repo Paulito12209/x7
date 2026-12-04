@@ -6,8 +6,6 @@ import AudioToolbox
 /// Übersicht, Port der Android-Übersicht (feature/overview): Kopf auf dunkler Punktlandschaft mit sieben Tageskarten,
 /// KW-Auswahl, „Im Fokus“ und „Zuletzt“. Daten per @Query. Einträge öffnen die bekannten Bearbeiten-Sheets (Termin, Aufgabe, Notiz).
 struct OverviewScreen: View {
-    /// Ändert sich, wenn der Übersicht-Reiter erneut getippt wird: dann nach oben scrollen.
-    var scrollToTopTick = 0
     var openSearch: () -> Void = {}
     var openSettings: () -> Void = {}
 
@@ -63,10 +61,9 @@ struct OverviewScreen: View {
 
         ZStack {
             Theme.bg.ignoresSafeArea()
-            ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
-                    hero(days: days, weeks: weeks).id("ovTop")
+                    hero(days: days, weeks: weeks)
                     // Neues Layout: optisch 32 pt zwischen Abschnitten (Unterkante Inhalt → Versalhöhe der nächsten
                     // Überschrift). Die 22-pt-Überschrift hat über der Versalhöhe ≈ 6 pt Luft im Rahmen, daher 26.
                     VStack(alignment: .leading, spacing: newLayout ? 32 - OvSectionTitle.capInset : 34) {
@@ -90,10 +87,7 @@ struct OverviewScreen: View {
             // Der Hero-Hintergrund läuft bis zum oberen Geräterand (unter die Statusleiste), die ScrollView darf ihn nicht abschneiden.
             .scrollClipDisabled()
             .pullToSearch(pinsHeader: true)
-            .onChange(of: scrollToTopTick) { _, _ in
-                withAnimation(.smooth) { proxy.scrollTo("ovTop", anchor: .top) }
-            }
-            }
+            .scrollsToTopOnReselect()
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { if $0 > 0 { topInset = $0 } }
         // Datumsleiste unten (neues Layout): gewählten Tag melden, Pfeile und „heute“ umsetzen.
@@ -167,7 +161,7 @@ struct OverviewScreen: View {
         .background(alignment: .top) {
             // Neues Layout: bis zum oberen Geräterand verlängert (Statusleiste liegt auf dem Hero). `ignoresSafeArea` greift
             // im ScrollView-Inhalt nicht, deshalb um die gemessene Höhe der Statusleiste nach oben vergrößert.
-            OvHeroBackdrop(silver: newLayout)
+            OvHeroBackdrop(silver: newLayout).equatable()
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 36, bottomTrailingRadius: 36, topTrailingRadius: 0))
                 .padding(.top, newLayout ? -topInset : 0)
                 .ignoresSafeArea(edges: .top)
@@ -179,7 +173,7 @@ struct OverviewScreen: View {
     /// mehr gezeigt. Tag wählen: Wischen auf dem Eintrag, Pfeile und Datum in der Datumsleiste unten, Tipp auf eine KW.
     @ViewBuilder private func newHeroContent(days: [OvDay], weeks: [OvWeek]) -> some View {
         let day = days.first(where: \.isSelected) ?? days.first
-        // 8 + 42 + 4 + 28: gleiche Oberkante wie die Überschrift im `ScreenHeader` (Platz für den festen Kopf).
+        // 8 + 40 + 4 + 24: gleiche Oberkante wie die Überschrift im `ScreenHeader` (Platz für den festen Kopf).
         HStack(alignment: .center, spacing: 12) {
             Text("Übersicht")
                 .font(.system(size: 36, weight: .semibold)).tracking(-1.26)
@@ -191,7 +185,7 @@ struct OverviewScreen: View {
             if let day { OvHeroCounters(events: day.events, tasks: day.tasks, notes: day.notes) }
         }
         .padding(.horizontal, Theme.margin)
-        .padding(.top, 80) // 32 pt von der Unterkante der Kopfzeile (48 pt unter der Safe Area) bis Oberkante der Titelzeile (Container mit Zählern); 8 + 40 + 4 + 28, gleich wie `ScreenHeader`
+        .padding(.top, 76) // 28 pt von der Unterkante der Kopfzeile (48 pt unter der Safe Area) bis Oberkante der Titelzeile (Container mit Zählern); 8 + 40 + 4 + 24, gleich wie `ScreenHeader`
         // KW-Zeile als Pille (36 pt hoch), 16 pt unter der Überschrift, über die ganze Breite.
         OvWeekPicker(
             weeks: weeks,
@@ -712,6 +706,26 @@ private struct OvDotRow {
     let size: CGFloat
 }
 
+/// Fertige Punkt-Pfade je Größe (mehrere tausend Ellipsen): einmal berechnen, danach nur noch füllen.
+private enum OvDotCache {
+    // Nur vom Canvas auf dem Hauptthread gelesen/geschrieben.
+    nonisolated(unsafe) private static var key: CGSize = .zero
+    nonisolated(unsafe) private static var rows: [(path: Path, alpha: Double)] = []
+
+    static func paths(width w: CGFloat, height h: CGFloat, horizon: CGFloat) -> [(path: Path, alpha: Double)] {
+        let size = CGSize(width: w, height: h)
+        if size == key { return rows }
+        rows = ovDotRows(width: w, height: h, horizon: horizon).map { row in
+            var dots = Path()
+            let r = row.size / 2
+            for p in row.points { dots.addEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: row.size, height: row.size)) }
+            return (dots, row.alpha)
+        }
+        key = size
+        return rows
+    }
+}
+
 /// Punkte auf einer Ebene, von einer Kamera aus gesehen (wie HeroBackground.kt): vorne groß und kräftig, zum Horizont klein und blass.
 private func ovDotRows(width w: CGFloat, height h: CGFloat, horizon: CGFloat) -> [OvDotRow] {
     let depth = h - horizon
@@ -743,11 +757,15 @@ private func ovDotRows(width w: CGFloat, height h: CGFloat, horizon: CGFloat) ->
 }
 
 /// Punktlandschaft: dunkel = schwarzer Grund mit weißen Punkten, hell = heller Grund mit dunklen Punkten.
-private struct OvHeroBackdrop: View {
+/// `Equatable` + `.equatable()` am Aufruf: zeichnet nur neu, wenn sich `silver`, Modus (Environment) oder Größe ändern,
+/// nicht bei jeder Datenänderung der Übersicht.
+private struct OvHeroBackdrop: View, Equatable {
     /// Neues Layout: Hell = helles Silber Richtung `bg` mit dunklen Punkten, Dunkel = Schwarz mit weißen Punkten.
     var silver = false
     /// Abhängigkeit vom Modus, damit der Canvas beim Umschalten neu zeichnet.
     @Environment(\.colorScheme) private var scheme
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.silver == b.silver }
 
     var body: some View {
         let dotStrength = scheme == .dark ? 1.0 : 0.7
@@ -782,13 +800,8 @@ private struct OvHeroBackdrop: View {
                 startRadius: 0,
                 endRadius: w * 0.65
             ))
-            for row in ovDotRows(width: w, height: h, horizon: horizon) {
-                var dots = Path()
-                let r = row.size / 2
-                for p in row.points {
-                    dots.addEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: row.size, height: row.size))
-                }
-                ctx.fill(dots, with: .color(dot.opacity(row.alpha * dotStrength)))
+            for row in OvDotCache.paths(width: w, height: h, horizon: horizon) {
+                ctx.fill(row.path, with: .color(dot.opacity(row.alpha * dotStrength)))
             }
         }
     }
@@ -891,7 +904,7 @@ private struct OvDayTile: View {
 
     @ViewBuilder private func fill(_ shape: UnevenRoundedRectangle) -> some View {
         if active {
-            if let data = day.photo, let photo = UIImage(data: data) {
+            if let photo = ImageCache.image(day.photo) {
                 // Termin-Bild als Kartenhintergrund, darüber der milchige Halo und ein Verlauf für die weiße Schrift.
                 Color.clear
                     .overlay { Image(uiImage: photo).resizable().scaledToFill() }
@@ -1445,7 +1458,7 @@ private struct OvFocusCard: View {
     let entry: OvEntry
 
     var body: some View {
-        if let data = entry.image, let photo = UIImage(data: data) {
+        if let photo = ImageCache.image(entry.image) {
             // Mit Bild: festes Querformat 16:9 bei Höhe 112, Bild oben ausgerichtet, weiße Schrift auf dem Halo.
             Color.clear
                 .overlay { Image(uiImage: photo).resizable().scaledToFill() }
@@ -1632,23 +1645,6 @@ private struct OvPressStyle: ButtonStyle {
                     .fill(Theme.text.opacity(configuration.isPressed ? 0.08 : 0))
             }
             .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-    }
-}
-
-/// Sortier-Pille rechts neben der Abschnittsüberschrift (neues Layout): Liquid Glass, Wort + Auf/Ab-Chevron.
-private struct OvSortPill: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(text).font(.system(size: 16, weight: .medium))
-            Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold))
-        }
-        .foregroundStyle(Theme.text)
-        .padding(.horizontal, 14)
-        .frame(height: 36)
-        .glassEffect(.regular.interactive(), in: .capsule)
     }
 }
 

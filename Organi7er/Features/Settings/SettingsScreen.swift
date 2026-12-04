@@ -292,7 +292,7 @@ private struct SeProfileHeader: View {
     private var avatar: some View {
         ZStack {
             Circle().fill(Theme.mediaAvatar)
-            if let imageData, let image = UIImage(data: imageData) {
+            if let image = ImageCache.image(imageData) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
@@ -323,7 +323,7 @@ private struct SeFluted: View {
 
     var body: some View {
         ZStack {
-            if let imageData, let image = UIImage(data: imageData) {
+            if let image = ImageCache.image(imageData) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()

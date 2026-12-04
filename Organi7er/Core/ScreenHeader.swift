@@ -24,7 +24,7 @@ struct ScreenHeader<Eyebrow: View, TitleTrailing: View>: View {
             if newLayout {
                 // Neues Layout: Der Kopf (Menü, x7 + Schalter, Profil) ist fest und liegt in AppRoot (NewHeaderBar).
                 // Hier bleibt nur der Platz der bisherigen Kopfzeile frei, damit der Titel an gleicher Stelle steht.
-                Color.clear.frame(height: 40).accessibilityHidden(true) // Titelzeile beginnt 32 pt unter der Kopfzeile (8 + 40 + 4 + 28 = 80 ab Safe Area, Kopfzeile endet bei 48)
+                Color.clear.frame(height: 40).accessibilityHidden(true) // Titelzeile beginnt 28 pt unter der Kopfzeile (8 + 40 + 4 + 24 = 76 ab Safe Area, Kopfzeile endet bei 48)
             } else {
                 topRow
             }
@@ -38,7 +38,7 @@ struct ScreenHeader<Eyebrow: View, TitleTrailing: View>: View {
                 Spacer(minLength: 0)
                 titleTrailing()
             }
-            .padding(.top, hasEyebrow ? 14 : (newLayout ? 28 : Self.titleGap)) // neues Layout: 4 + 28 = 32 pt unter dem Kopf
+            .padding(.top, hasEyebrow ? 14 : (newLayout ? 24 : Self.titleGap)) // neues Layout: 4 + 24 = 28 pt unter dem Kopf
         }
         .padding(.horizontal, Theme.margin).padding(.top, 8)
     }
@@ -118,7 +118,7 @@ private struct HeaderProfileAvatar: View {
 
     var body: some View {
         Group {
-            if !profileImage.isEmpty, let ui = UIImage(data: profileImage) {
+            if let ui = ImageCache.image(profileImage) {
                 Image(uiImage: ui).resizable().scaledToFill()
             } else {
                 ZStack {
@@ -159,20 +159,27 @@ extension ScreenHeader where Eyebrow == EmptyView {
     }
 }
 
-/// Scrollt die ScrollView weich nach oben, sobald `tick` sich ändert (erneuter Tipp auf den aktiven Reiter).
-private struct ScrollToTopOnTick: ViewModifier {
-    let tick: Int
+/// Signal „aktiven Reiter erneut getippt“. Liegt in `AppRoot` im Environment; jede Seite beobachtet es direkt
+/// (Observation statt Parameter, damit das Signal auch ankommt, wenn SwiftUI den Screen-Body nicht neu auswertet).
+@Observable final class TabReselect {
+    private(set) var tick = 0
+    func fire() { tick &+= 1 }
+}
+
+/// Scrollt die ScrollView weich nach oben, sobald der aktive Reiter erneut getippt wird.
+private struct ScrollToTopOnReselect: ViewModifier {
+    @Environment(TabReselect.self) private var reselect
     @State private var position = ScrollPosition(edge: .top)
 
     func body(content: Content) -> some View {
         content
             .scrollPosition($position)
-            .onChange(of: tick) { _, _ in
+            .onChange(of: reselect.tick) { _, _ in
                 withAnimation(.smooth) { position.scrollTo(edge: .top) }
             }
     }
 }
 
 extension View {
-    func scrollsToTop(on tick: Int) -> some View { modifier(ScrollToTopOnTick(tick: tick)) }
+    func scrollsToTopOnReselect() -> some View { modifier(ScrollToTopOnReselect()) }
 }

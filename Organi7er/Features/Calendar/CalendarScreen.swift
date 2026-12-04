@@ -49,8 +49,6 @@ private func calAgo(_ d: Date) -> String {
 
 /// Termine: Kopfzeile mit Monat (Tippen = Monatswahl) und „Heute“, Segment, Wochenleiste, Farblegende, Tagesliste.
 struct CalendarScreen: View {
-    /// Ändert sich bei erneutem Tipp auf den aktiven Reiter: nach oben scrollen.
-    var scrollToTopTick = 0
     var openSearch: () -> Void = {}
     var openSettings: () -> Void = {}
 
@@ -126,7 +124,7 @@ struct CalendarScreen: View {
             }
             .scrollIndicators(.hidden)
             .pullToSearch()
-            .scrollsToTop(on: scrollToTopTick)
+            .scrollsToTopOnReselect()
         }
         // Datumsleiste unten (neues Layout)
         .onChange(of: selectedDay, initial: true) { _, d in dayNav.day = d }
@@ -568,7 +566,7 @@ struct CalEventSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let data = event.imageData, let image = UIImage(data: data) {
+                if let image = ImageCache.image(event.imageData) {
                     Section {
                         Image(uiImage: image)
                             .resizable()

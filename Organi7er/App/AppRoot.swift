@@ -9,7 +9,7 @@ struct AppRoot: View {
     @State private var tab: AppTab = .overview
     @State private var showSettings = false
     /// Zählt hoch, wenn der aktive Reiter erneut getippt wird.
-    @State private var reselectTick = 0
+    @State private var reselect = TabReselect()
     @State private var search = SearchPull()
     /// Tag der Datumsleiste (neues Layout).
     @State private var dayNav = DayNav()
@@ -73,7 +73,7 @@ struct AppRoot: View {
                 SideMenuView(width: menuWidth, safeTop: safeTop, safeBottom: safeBottom,
                              current: tab,
                              select: { t in
-                                 if tab == t { reselectTick &+= 1 } else { tab = t }
+                                 if tab == t { reselect.fire() } else { tab = t }
                                  closeMenu()
                              },
                              openSettings: { closeMenu(); showSettings = true })
@@ -110,27 +110,21 @@ struct AppRoot: View {
             && !Calendar.current.isDateInToday(dayNav.day)
     }
 
-    /// Neues Layout: Abstand Unterkante Composer → Geräterand, wie Apple es macht: mit Home-Indikator folgt er dem
-    /// Rand-Inset (iPhone ohne Home-Taste: 34 pt Inset → 26 pt), ohne (iPhone SE) 16 pt.
     /// Neues Layout: Höhe des Glas-Unterbaus ab Geräterand = Randabstand + 52 pt Composer + 8 pt.
     static func composerAreaHeight(edge: CGFloat) -> CGFloat { edge + 52 + 8 }
 
-    /// Neues Layout: zusätzlicher Seitenabstand der beiden äußeren Knöpfe. iPhone SE (375 pt breit) 0, bis iPhone 17 Pro
-    /// (402 pt) linear auf 8 pt, bis Pro Max (440 pt) weiter auf 10 pt, darüber 10 pt.
-    static func sideExtra(width w: CGFloat) -> CGFloat {
-        if w <= 375 { return 0 }
-        if w <= 402 { return 8 * (w - 375) / 27 }
-        return min(10, 8 + 2 * (w - 402) / 38)
-    }
+    /// Neues Layout: Seitenabstand der Composer-Zeile zum Geräterand (alle Geräte).
+    static let sideInset: CGFloat = 20
 
-    /// Neues Layout: Abstand Unterkante Icon-Leiste → Geräterand. iPhone SE 16 pt, mit Home-Indikator 20 pt
-    /// (die Icons sitzen dann knapp über dem Indikator).
-    private var navBottom: CGFloat { safeBottom > 0 ? max(safeBottom - 14, 16) : 16 }
+    /// Neues Layout: Abstand Unterkante Reiter-Leiste → Geräterand. Eine Regel für alle Geräte: Rand-Inset − 10, mindestens 8.
+    /// iPhone SE (kein Home-Indikator, Inset 0) → 8 pt; iPhones mit Home-Indikator (Inset 34) → 24 pt.
+    /// Composer, Glas-Unterbau und Heute-Pille hängen über `composerEdge` daran und rücken mit.
+    private var navBottom: CGFloat { max(safeBottom - 10, 8) }
     /// Neues Layout: Unterkante Composer → Geräterand = Randabstand + 40 pt Icon-Leiste + 8 pt.
     private var composerEdge: CGFloat { navBottom + NavIconRow.height + 8 }
 
-    /// Deckkraft-Verlauf des Blur-Unterbaus (Maske, nur Alpha): Oberkante 0 %, auf Höhe des oberen Drittels der
-    /// Composer-Zeile 50 %, am Geräterand 100 %.
+    /// Deckkraft-Verlauf des Blur-Unterbaus (Maske, nur Alpha): Oberkante 0 %, auf Höhe der Mitte der
+    /// Composer-Zeile 50 %, von dort bis zum Geräterand 50 → 100 %.
     private var housingMask: LinearGradient {
         LinearGradient(stops: [
             .init(color: .black.opacity(0), location: 0),   // color-check: ok (Maske, nur Alpha)
@@ -139,8 +133,11 @@ struct AppRoot: View {
         ], startPoint: .top, endPoint: .bottom)
     }
 
-    /// Lage des oberen Composer-Drittels im Unterbau (0 = Oberkante, 1 = Geräterand).
-    private var housingMid: CGFloat { (8 + 52 / 3) / Self.composerAreaHeight(edge: composerEdge) }
+    /// Lage der Composer-Mitte im Unterbau (0 = Oberkante, 1 = Geräterand).
+    private var housingMid: CGFloat { (8 + 52 / 2) / Self.composerAreaHeight(edge: composerEdge) }
+
+    /// Neues Layout: Seitenabstand der Reiter-Leiste (erster und letzter Reiter) zum Geräterand.
+    static let navSideInset: CGFloat = 24
 
     /// Die Übersicht samt Kopf, Composer und Navigation (wird beim Öffnen des Menüs als Ganzes verschoben).
     private var appBody: some View {
@@ -148,11 +145,11 @@ struct AppRoot: View {
             Theme.bg.ignoresSafeArea()
             Group {
                 switch tab {
-                case .overview: OverviewScreen(scrollToTopTick: reselectTick, openSearch: { search.open(byPull: false) }, openSettings: { showSettings = true })
-                case .events: CalendarScreen(scrollToTopTick: reselectTick, openSearch: { search.open(byPull: false) }, openSettings: { showSettings = true })
-                case .tasks: TasksScreen(scrollToTopTick: reselectTick, openSearch: { search.open(byPull: false) }, openSettings: { showSettings = true })
-                case .notes: NotesScreen(scrollToTopTick: reselectTick, openSearch: { search.open(byPull: false) }, openSettings: { showSettings = true })
-                case .contacts: ContactsScreen(scrollToTopTick: reselectTick, openSearch: { search.open(byPull: false) }, openSettings: { showSettings = true })
+                case .overview: OverviewScreen(openSearch: { search.open(byPull: false) }, openSettings: { showSettings = true })
+                case .events: CalendarScreen(openSearch: { search.open(byPull: false) }, openSettings: { showSettings = true })
+                case .tasks: TasksScreen(openSearch: { search.open(byPull: false) }, openSettings: { showSettings = true })
+                case .notes: NotesScreen(openSearch: { search.open(byPull: false) }, openSettings: { showSettings = true })
+                case .contacts: ContactsScreen(openSearch: { search.open(byPull: false) }, openSettings: { showSettings = true })
                 }
             }
             .safeAreaPadding(.bottom, newLayout ? 72 + composerEdge - 22 : 72 + BottomNav.composerBottom - 30) // 30 = bisheriger Abstand Composer → Geräterand
@@ -200,7 +197,7 @@ struct AppRoot: View {
             // Blendet aus, sobald Tastatur oder Datum-Panel den Composer anheben.
             if newLayout {
                 ZStack {
-                    Rectangle().fill(.ultraThinMaterial)
+                    Rectangle().fill(.thinMaterial) // stärkerer Blur als ultraThin
                     Theme.bg.opacity(0.55)
                 }
                     .mask(housingMask)
@@ -227,7 +224,7 @@ struct AppRoot: View {
                isActive: $composerActive, showDate: $showDate, date: $draftDate, hasTime: $draftHasTime, keyboardTick: keyboardTick,
                contactMode: tab == .contacts, onSubmitContact: { QuickCapture.saveContact(name: $0, in: context) },
                onSearch: { search.open(byPull: false) })
-            .padding(.horizontal, 12 + (newLayout ? Self.sideExtra(width: screenWidth) : 0))
+            .padding(.horizontal, newLayout ? Self.sideInset : 12)
             .background(alignment: .top) { if !newLayout { ComposerFade(tab: tab, bottomDistance: BottomNav.composerBottom - 8) } }
             // Ohne Tastatur: negativer Wert rückt den Composer näher an den Geräterand.
             // Mit Tastatur oder Datum-Panel: 8 pt über deren Oberkante. Die Tastatur-Safe-Area wird ignoriert,
@@ -242,12 +239,12 @@ struct AppRoot: View {
             Group {
                 if newLayout {
                     // Neues Layout: reine Icons unter dem Composer, 8 pt darunter, `navBottom` über dem Geräterand.
-                    NavIconRow(tab: $tab, moreOpen: $moreOpen, onReselect: { reselectTick &+= 1 },
+                    NavIconRow(tab: $tab, moreOpen: $moreOpen, onReselect: { reselect.fire() },
                                onSearch: { search.open(byPull: false) })
-                        .padding(.horizontal, 12 + Self.sideExtra(width: screenWidth))
+                        .padding(.horizontal, Self.navSideInset) // erster und letzter Reiter 24 pt vom Geräterand
                         .padding(.bottom, navBottom - safeBottom)
                 } else {
-                    BottomNav(tab: $tab, openSettings: { showSettings = true }, onReselect: { reselectTick &+= 1 })
+                    BottomNav(tab: $tab, openSettings: { showSettings = true }, onReselect: { reselect.fire() })
                         .padding(.bottom, BottomNav.bottomGap - safeBottom)
                 }
             }
@@ -263,11 +260,11 @@ struct AppRoot: View {
                     Color.clear.contentShape(Rectangle()).ignoresSafeArea()
                         .onTapGesture { withAnimation(.smooth(duration: 0.25)) { moreOpen = false } }
                     MoreNavPanel(current: tab) { t in
-                        if tab == t { reselectTick &+= 1 } else { tab = t }
+                        if tab == t { reselect.fire() } else { tab = t }
                         withAnimation(.smooth(duration: 0.25)) { moreOpen = false }
                     }
                     .frame(width: min(260, screenWidth * 0.66))
-                    .padding(.leading, 12 + Self.sideExtra(width: screenWidth))
+                    .padding(.leading, Self.navSideInset)
                     .padding(.bottom, navBottom - safeBottom)
                     .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
                 }
@@ -304,6 +301,7 @@ struct AppRoot: View {
         .sheet(isPresented: $showSettings) { SettingsScreen().appAppearance() }
         .environment(search)
         .environment(dayNav)
+        .environment(reselect)
         .onChange(of: composerActive || keyboardVisible || showDate, initial: true) { _, busy in
             search.enabled = !busy   // Ziehen nur, wenn kein Composer, keine Tastatur, kein Datum-Panel offen
         }

@@ -1134,20 +1134,3 @@ private struct ComposerCardSurface<S: Shape>: ViewModifier {
         }
     }
 }
-
-/// Milchglas-Fläche (neues Layout, Composer und die beiden Knöpfe daneben): Blur + halbdurchsichtige `surface`-Schicht +
-/// heller Lichtrand, wie eine beschlagene Glaskarte. Schrift darauf bleibt `text`/`onSurface` (Fläche ≥ 70 % deckend).
-struct FrostedSurface<S: Shape>: ViewModifier {
-    let shape: S
-
-    func body(content: Content) -> some View {
-        content.background {
-            ZStack {
-                shape.fill(.ultraThinMaterial)
-                shape.fill(Theme.surface.opacity(0.72))
-                shape.stroke(Theme.surface, lineWidth: 1)
-            }
-            .shadow(color: Theme.hairlineSoft, radius: 8, y: 2)
-        }
-    }
-}

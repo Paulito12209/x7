@@ -6,8 +6,6 @@ import UIKit
 /// Notizen-Reiter, portiert aus Android feature/notes/Notes.kt (Segment, Suche, Filter, Feed nach Tagen).
 /// Anlegen läuft über den Composer, deshalb hier kein eigener Neu-Knopf.
 struct NotesScreen: View {
-    /// Ändert sich bei erneutem Tipp auf den aktiven Reiter: nach oben scrollen.
-    var scrollToTopTick = 0
     var openSearch: () -> Void = {}
     var openSettings: () -> Void = {}
 
@@ -106,7 +104,7 @@ struct NotesScreen: View {
             }
             .scrollIndicators(.hidden)
             .pullToSearch()
-            .scrollsToTop(on: scrollToTopTick)
+            .scrollsToTopOnReselect()
         }
     }
 
@@ -188,7 +186,7 @@ struct NotesScreen: View {
         }
         .scrollIndicators(.hidden)
         .pullToSearch()
-        .scrollsToTop(on: scrollToTopTick)
+        .scrollsToTopOnReselect()
     }
 
     /// Karten mit gemeinsamer Kontur: oben und unten rund, dazwischen schmale Fugen.
@@ -490,7 +488,7 @@ struct NtThumb: View {
     let data: Data
 
     var body: some View {
-        if let image = UIImage(data: data) {
+        if let image = ImageCache.image(data) {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
@@ -512,7 +510,7 @@ struct NtImageViewer: View {
 
     private var image: UIImage? {
         guard note.imageData.indices.contains(index) else { return nil }
-        return UIImage(data: note.imageData[index])
+        return ImageCache.image(note.imageData[index])
     }
 
     var body: some View {

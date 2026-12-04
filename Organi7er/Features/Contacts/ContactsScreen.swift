@@ -6,8 +6,6 @@ import UIKit
 /// Kontakte-Reiter: eigene Kontaktliste der App (Name, Aliase, Geburtstag, Hintergrundbild).
 /// Neu anlegen über den Composer; Menü „Importieren“: aus Apple-Kontakte übernehmen, Fotos/Geburtstage abgleichen (siehe ContactImport.swift).
 struct ContactsScreen: View {
-    /// Ändert sich bei erneutem Tipp auf den aktiven Reiter: nach oben scrollen.
-    var scrollToTopTick = 0
     var openSearch: () -> Void = {}
     var openSettings: () -> Void = {}
 
@@ -54,7 +52,7 @@ struct ContactsScreen: View {
             }
             .scrollIndicators(.hidden)
             .pullToSearch()
-            .scrollsToTop(on: scrollToTopTick)
+            .scrollsToTopOnReselect()
         }
         .sheet(item: $selected) { CtContactDetail(contact: $0).appAppearance() }
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
@@ -178,7 +176,7 @@ struct ContactAvatar: View {
 
     var body: some View {
         Group {
-            if let data = contact.photoData ?? contact.backgroundData, let img = UIImage(data: data) {
+            if let img = ImageCache.image(contact.photoData ?? contact.backgroundData) {
                 Image(uiImage: img).resizable().scaledToFill()
             } else {
                 ZStack {
@@ -204,7 +202,7 @@ struct ContactBackdrop: View {
     var body: some View {
         Color.clear
             .overlay {
-                if let img = UIImage(data: data) { Image(uiImage: img).resizable().scaledToFill() }
+                if let img = ImageCache.image(data) { Image(uiImage: img).resizable().scaledToFill() }
             }
             .overlay {
                 LinearGradient(stops: [
@@ -341,7 +339,7 @@ struct CtContactDetail: View {
     private var backgroundPreview: some View {
         ZStack(alignment: .bottomLeading) {
             Group {
-                if let data = contact.cardImageData, let img = UIImage(data: data) {
+                if let img = ImageCache.image(contact.cardImageData) {
                     Image(uiImage: img).resizable().scaledToFill()
                 } else {
                     LinearGradient(colors: [contact.color, contact.color.opacity(0.4)], startPoint: .topLeading, endPoint: .bottomTrailing)
