@@ -67,7 +67,9 @@ struct OverviewScreen: View {
             ScrollView {
                 VStack(spacing: 0) {
                     hero(days: days, weeks: weeks).id("ovTop")
-                    VStack(alignment: .leading, spacing: 34) {
+                    // Neues Layout: optisch 32 pt zwischen Abschnitten (Unterkante Inhalt → Versalhöhe der nächsten
+                    // Überschrift). Die 22-pt-Überschrift hat über der Versalhöhe ≈ 6 pt Luft im Rahmen, daher 26.
+                    VStack(alignment: .leading, spacing: newLayout ? 32 - OvSectionTitle.capInset : 34) {
                         if !focus.isEmpty || focusKind != nil || all.contains(where: \.focused) {
                             focusSection(focus)
                         }
@@ -80,7 +82,7 @@ struct OverviewScreen: View {
                         customizeButton
                     }
                     .padding(.horizontal, Theme.margin)
-                    .padding(.top, newLayout ? 32 : 30)
+                    .padding(.top, newLayout ? 32 - OvSectionTitle.capInset : 30) // optisch 32 pt Kopf → „Im Fokus“
                     .padding(.bottom, 120)
                 }
             }
@@ -190,7 +192,22 @@ struct OverviewScreen: View {
         }
         .padding(.horizontal, Theme.margin)
         .padding(.top, 82)
-        Spacer(minLength: 0) // Der Kopf wächst über die Mindesthöhe (siehe `heroMinHeight`), Eintrag und KW-Zeile bleiben unten.
+        // KW-Zeile als Pille (36 pt hoch), 16 pt unter der Überschrift, über die ganze Breite.
+        OvWeekPicker(
+            weeks: weeks,
+            windowStart: windowStart,
+            capsule: true,
+            onHero: true,
+            onSelect: { start in
+                let offset = ovWeekdayIndex(selected)
+                withAnimation(.snappy) {
+                    windowStart = start
+                    selected = ovCal.date(byAdding: .day, value: offset, to: start) ?? start
+                }
+            }
+        )
+        .padding(.top, 16) // 16 pt Überschrift → KW-Pille; volle Breite, Pille immer mittig
+        Spacer(minLength: 0) // Der Kopf wächst über die Mindesthöhe (siehe `heroMinHeight`), Eintrag und Wochentage bleiben unten.
         if let day {
             OvHeroNext(day: day, onOpen: { open($0) })
                 .frame(maxWidth: .infinity, minHeight: 96, alignment: .bottomLeading)
@@ -208,23 +225,9 @@ struct OverviewScreen: View {
         OvWeekdayRow(days: days) { d in
             withAnimation(.snappy) { selected = d }
         }
-        .padding(.leading, Theme.margin)
-        .padding(.trailing, 46 + 10) // frei bis zum Edge-Picker (46 pt) + 10 pt Luft
+        .padding(.horizontal, 24) // 24 pt Rand links von Montag und rechts von Sonntag, dazwischen gleiche Abstände
         .padding(.top, 16) // 16 pt Eintrag → Wochentage
-        OvWeekPicker(
-            weeks: weeks,
-            windowStart: windowStart,
-            onHero: true,
-            onSelect: { start in
-                let offset = ovWeekdayIndex(selected)
-                withAnimation(.snappy) {
-                    windowStart = start
-                    selected = ovCal.date(byAdding: .day, value: offset, to: start) ?? start
-                }
-            }
-        )
-        .padding(.top, 16) // 16 pt Wochentage → Oberkante KW-Chip
-        // KW-Leiste bündig an der Unterkante des Kopfes: Chip lehnt am Rand, Zahlen 24 pt darüber.
+        .padding(.bottom, 24) // 24 pt Wochentage → Unterkante des Kopfes
     }
 
     /// Altes Layout, unverändert: Titel „Übersicht“ mit Jahr, sieben Tageskarten, KW-Leiste.
@@ -309,8 +312,9 @@ struct OverviewScreen: View {
     // MARK: Abschnitte
 
     private func focusSection(_ items: [OvEntry]) -> some View {
-        VStack(alignment: .leading, spacing: newLayout ? 20 : 14) {
-            HStack(alignment: .firstTextBaseline) {
+        // Neues Layout: optisch 20 pt Grundlinie „Im Fokus“ → Kacheln (Rahmen 20 − Luft unter der Grundlinie).
+        VStack(alignment: .leading, spacing: newLayout ? 20 - OvSectionTitle.baselineInset : 14) {
+            HStack(alignment: newLayout ? .center : .firstTextBaseline) {
                 OvSectionTitle("Im Fokus")
                 Spacer(minLength: 8)
                 Menu {
@@ -344,7 +348,7 @@ struct OverviewScreen: View {
                 }
                 .contentMargins(.horizontal, Theme.margin, for: .scrollContent)
                 .padding(.horizontal, -Theme.margin)
-                .padding(.vertical, newLayout ? -16 : 0)
+                .padding(.vertical, newLayout ? -20 : 0)
             }
         }
     }
@@ -402,8 +406,9 @@ struct OverviewScreen: View {
     private func feedSection(opened: [OvEntry], created: [OvEntry]) -> some View {
         let list = feedCreated ? created : opened
         let feedLabel = feedCreated ? "Erstellt" : "Geöffnet"
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
+        // Neues Layout: optisch 20 pt Grundlinie „Zuletzt“ → Liste.
+        return VStack(alignment: .leading, spacing: newLayout ? 20 - OvSectionTitle.baselineInset : 14) {
+            HStack(alignment: newLayout ? .center : .firstTextBaseline) {
                 OvSectionTitle("Zuletzt")
                 Spacer(minLength: 8)
                 Menu {
@@ -1027,7 +1032,7 @@ private struct OvHeroCounters: View {
     private func item(_ icon: String, _ n: Int) -> some View {
         HStack(spacing: 5) {
             Image(systemName: icon)
-                .font(.system(size: 20, weight: .regular))
+                .font(.system(size: 16, weight: .regular)) // Symbol 4 pt kleiner als die Ziffern-Schrift (20)
                 .foregroundStyle(Theme.onHeroSilverMuted)
             // 14 pt hohe Ziffern ≈ 20-pt-Schrift.
             DotMatrixText(text: "\(n)", height: 14, color: Theme.onHeroSilver)
@@ -1218,11 +1223,12 @@ private struct OvWeekPicker: View {
     /// Halbe Breite des Chips mit nur einer Woche (Schätzwert für die Zeit des Ziehens).
     private static let singleHalf: CGFloat = 48
     private static let height: CGFloat = 38
-    /// Neues Layout (auf dem Kopf): Leiste 58 pt hoch und bündig an der Unterkante des Kopfes; die Zahlen sitzen mittig,
-    /// ihre Unterkante damit ≈ 24 pt über der Kopf-Unterkante ((58 − 10,5) / 2).
-    /// 16 pt über und unter der KW-Zeile (Inhalt ≈ 12 pt).
+    /// Auf dem Kopf: Leiste 44 pt hoch mit Edge-Tab-Chip; als Kapsel (unter der Überschrift) 8 pt flacher: 36 pt.
     private static let heroHeight: CGFloat = 44
-    private var barHeight: CGFloat { onHero ? Self.heroHeight : Self.height }
+    private static let heroCapsuleHeight: CGFloat = 36
+    private var barHeight: CGFloat { onHero ? (capsule ? Self.heroCapsuleHeight : Self.heroHeight) : Self.height }
+    /// Chip mit S-Bogen (am Kopfrand) statt Kapsel/Trapez.
+    private var edgeTab: Bool { onHero && !capsule }
 
     @State private var width: CGFloat = 390
     /// Gemessene halbe Breite des Chips in Ruhe (eine oder zwei Wochen).
@@ -1240,7 +1246,7 @@ private struct OvWeekPicker: View {
     /// Auf dem Kopf halber Abstand Chip → Nachbarzahl; gemessen ab der Bogenmitte (dort, wo der Chip auf Zahlenhöhe endet).
     private var gap: CGFloat { (Self.step - Self.numberWidth) * Self.chipGapFactor * (onHero ? 0.5 : 1) }
     private func edge(_ half: CGFloat) -> CGFloat {
-        (onHero ? half - OvEdgeTab.curve / 2 : half) + gap + Self.numberWidth / 2
+        (edgeTab ? half - OvEdgeTab.curve / 2 : half) + gap + Self.numberWidth / 2
     }
 
     /// Indizes der Wochen, die das Fenster berührt (eine oder zwei).
@@ -1262,15 +1268,19 @@ private struct OvWeekPicker: View {
 
     var body: some View {
         ZStack {
-            ForEach(visibleIndices, id: \.self) { i in
-                numberButton(i)
+            // Maske nur auf den Zahlen: auf dem Glas-Chip erzeugt sie sonst einen rechteckigen Streifen.
+            ZStack {
+                ForEach(visibleIndices, id: \.self) { i in
+                    numberButton(i)
+                }
             }
+            .frame(maxWidth: .infinity)
+            .mask(edgeMask)
             chip
         }
         .frame(maxWidth: .infinity)
         .frame(height: barHeight)
         .contentShape(Rectangle())
-        .mask(edgeMask)
         .simultaneousGesture(drag)
         .animation(.snappy, value: windowStart)
         .animation(.snappy, value: dragging)
@@ -1335,10 +1345,10 @@ private struct OvWeekPicker: View {
                 DotMatrixText(text: "\(n)", height: 12, color: ink)
             }
         }
-        .padding(.horizontal, onHero ? 22 + OvEdgeTab.curve / 2 : 22)
+        .padding(.horizontal, edgeTab ? 22 + OvEdgeTab.curve / 2 : 22)
         .frame(height: barHeight)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: { if !dragging { chipHalf = $0 / 2 } })
-        .glassEffect(.regular.interactive(), in: onHero ? AnyShape(OvEdgeTab()) : capsule ? AnyShape(Capsule()) : AnyShape(OvTrapezoid()))
+        .glassEffect(capsule && onHero ? .clear : .regular.interactive(), in: edgeTab ? AnyShape(OvEdgeTab()) : capsule ? AnyShape(Capsule()) : AnyShape(OvTrapezoid()))
         .animation(.snappy, value: nums)
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
@@ -1647,6 +1657,10 @@ private struct OvSectionTitle: View {
     let text: String
 
     init(_ text: String) { self.text = text }
+
+    /// Luft im Textrahmen der 22-pt-Überschrift: über der Versalhöhe bzw. unter der Grundlinie (gemessen).
+    static let capInset: CGFloat = 5.5
+    static let baselineInset: CGFloat = 5
 
     var body: some View {
         Text(text)

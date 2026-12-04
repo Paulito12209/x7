@@ -237,5 +237,7 @@ struct NewHeaderBar: View {
             Color.clear.frame(height: 0)
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { topInset = max($0, 0) }
         }
+        // 8 pt näher an die Statusleiste, wie die native Navigationsleiste. Zuletzt, damit Blur und Messung mitwandern.
+        .offset(y: -8)
     }
 }
