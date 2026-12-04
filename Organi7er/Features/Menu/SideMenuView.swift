@@ -54,17 +54,7 @@ struct SideMenuView: View {
                             // Papierkorb: ohne eigenen Hintergrund.
                             MenuRow(icon: "trash", label: "Papierkorb", count: 0, chevron: true, height: 52) {}
                                 .padding(.top, 4)
-
-                            Rectangle().fill(Theme.hairline).frame(height: 1)
-                                .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 4)
-
-                            // Ohne untere Reiterleiste liegt die ganze Navigation hier.
-                            VStack(spacing: 0) {
-                                ForEach([AppTab.overview, .events, .tasks, .contacts, .notes]) { t in
-                                    MenuRow(icon: t.icon, label: t.title, height: 46, selected: current == t) { select(t) }
-                                }
-                            }
-                            .padding(.top, 4)
+                            // Die Reiter-Navigation liegt jetzt als Icon-Leiste unter dem Composer (NavIconRow).
                         }
                     }
                     .scrollIndicators(.hidden)

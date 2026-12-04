@@ -138,13 +138,7 @@ struct ComposerBar: View {
     var body: some View {
         if newLayout {
             HStack(spacing: 8) {
-                if !expanded { sideCircle(label: "Suchen", action: onSearch) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: iconSize, weight: .medium))
-                            .foregroundStyle(Theme.onSurface)
-                    }
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { search.pillFrame = $0 }
-                    .transition(.opacity.combined(with: .scale(scale: 0.8))) }
+                // Suche liegt jetzt in der Icon-Leiste darunter (NavIconRow), der Composer bekommt den Platz.
                 card
                 if !expanded { sideCircle(label: "Diktat und Brainstorm", action: { showBrainstorm = true }) { DictationMark(active: listening) }
                     .transition(.opacity.combined(with: .scale(scale: 0.8))) }
@@ -155,14 +149,14 @@ struct ComposerBar: View {
         }
     }
 
-    /// Runder weißer Knopf neben dem Composer (Suche links, Diktat/KI rechts). Liegt auf dem Glas-Unterbau, deshalb
-    /// volle Fläche `surface` statt eigenem Glas.
+    /// Runder Knopf neben dem Composer (Suche links, Diktat/KI rechts): eigenes Liquid Glass auf dem Glas-Gehäuse.
+    /// Icon darauf `text` (nie Weiß auf Glas).
     private func sideCircle<Content: View>(label: String, action: @escaping () -> Void, @ViewBuilder content: () -> Content) -> some View {
         Button(action: action) {
             content()
                 .frame(width: circleSize, height: circleSize)
-                .modifier(FrostedSurface(shape: Circle()))
                 .contentShape(Circle())
+                .glassEffect(.regular.interactive(), in: Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -1124,14 +1118,14 @@ struct ComposerDatePanel: View {
 }
 
 
-/// Fläche der Composer-Karte: neues Layout weiß (`surface`, liegt auf dem Glas-Unterbau), sonst Blur + Glas.
+/// Fläche der Composer-Karte: neues Layout Liquid Glass (liegt auf dem Glas-Gehäuse), sonst Blur + Glas.
 private struct ComposerCardSurface<S: Shape>: ViewModifier {
     let newLayout: Bool
     let shape: S
 
     func body(content: Content) -> some View {
         if newLayout {
-            content.modifier(FrostedSurface(shape: shape))
+            content.glassEffect(.regular, in: shape)
         } else {
             // Eigener Blur unter dem Glas: Überschriften dahinter werden weichgezeichnet statt verzerrt, der Platzhalter bleibt lesbar.
             content

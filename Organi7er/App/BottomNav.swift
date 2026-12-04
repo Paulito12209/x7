@@ -1,6 +1,139 @@
 import SwiftUI
 
-/// Untere Navigation: vier reine Icons ohne eigene Fläche, direkt auf dem weichen Unterbau (`ComposerFade`).
+/// Neues Layout: Navigation als reine Icons unter dem Composer, auf dem Blur-Unterbau (AppRoot).
+/// Von links: Übersicht, Termine, Aufgaben, Chevron-Feld (Kontakte, Notizen → `MoreNavPanel`), Suche.
+/// Icons 20 pt, Trefferfläche 40 pt hoch, volle Feldbreite. Aktives Feld: Kapsel `fillMuted` mit `onFillMuted`,
+/// inaktiv `textMuted` direkt auf dem Blur (Regel 2/3 in CLAUDE.md; reine Icons ≥ 3 : 1).
+struct NavIconRow: View {
+    @Binding var tab: AppTab
+    @Binding var moreOpen: Bool
+    var onReselect: () -> Void = {}
+    var onSearch: () -> Void = {}
+
+    static let height: CGFloat = 40
+    static let iconSize: CGFloat = 20
+    /// Reiter im Chevron-Feld.
+    static let more: [AppTab] = [.contacts, .notes]
+
+    @Environment(SearchPull.self) private var search
+    @State private var haptic = 0
+
+    var body: some View {
+        HStack(spacing: 4) {
+            item(.overview)
+            item(.events)
+            item(.tasks)
+            moreItem
+            searchItem
+        }
+        .frame(height: Self.height)
+        .sensoryFeedback(.selection, trigger: haptic)
+    }
+
+    /// Feld mit Kapsel, wenn aktiv.
+    private func slot<Label: View>(active: Bool, @ViewBuilder label: () -> Label) -> some View {
+        label()
+            .foregroundStyle(active ? Theme.onFillMuted : Theme.textMuted)
+            .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height)
+            .background { if active { Capsule().fill(Theme.fillMuted) } }
+            .contentShape(Rectangle())
+    }
+
+    private func glyph(_ name: String, active: Bool) -> some View {
+        Image(systemName: name)
+            .font(.system(size: Self.iconSize, weight: active ? .semibold : .regular))
+    }
+
+    private func item(_ t: AppTab) -> some View {
+        let active = tab == t
+        return Button {
+            haptic &+= 1
+            moreOpen = false
+            if active { onReselect() } else { tab = t }
+        } label: {
+            slot(active: active) { glyph(active ? t.iconFilled : t.icon, active: active) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(t.title)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    /// Chevron-Feld: ohne Auswahl nur das Chevron, mit Kontakte/Notizen deren Icon + kleines Chevron in der Kapsel.
+    private var moreItem: some View {
+        let active = Self.more.contains(tab)
+        return Button {
+            haptic &+= 1
+            withAnimation(.smooth(duration: 0.3)) { moreOpen.toggle() }
+        } label: {
+            slot(active: active) {
+                if active {
+                    HStack(spacing: 6) {
+                        glyph(tab.iconFilled, active: true)
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold))
+                    }
+                } else {
+                    glyph("chevron.up.chevron.down", active: false)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Weitere Bereiche")
+        .accessibilityValue(active ? tab.title : "")
+    }
+
+    private var searchItem: some View {
+        Button {
+            haptic &+= 1
+            moreOpen = false
+            onSearch()
+        } label: {
+            slot(active: false) { glyph("magnifyingglass", active: false) }
+        }
+        .buttonStyle(.plain)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { search.pillFrame = $0 }
+        .accessibilityLabel("Suchen")
+    }
+}
+
+/// Aufklapp-Panel des Chevron-Felds (Kontakte, Notizen): Karte `surface` mit Zeilen, gewählte Zeile als Kapsel
+/// `fillMuted`. Schrift `onSurface` bzw. `onFillMuted`.
+struct MoreNavPanel: View {
+    var current: AppTab
+    var select: (AppTab) -> Void
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ForEach(NavIconRow.more) { t in
+                let active = current == t
+                Button { select(t) } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: active ? t.iconFilled : t.icon)
+                            .font(.system(size: 20, weight: .regular))
+                            .frame(width: 24)
+                        Text(t.title).font(.system(size: 17, weight: .medium))
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(active ? Theme.onFillMuted : Theme.onSurface)
+                    .padding(.horizontal, 14)
+                    .frame(height: 48)
+                    .background { if active { Capsule().fill(Theme.fillMuted) } }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
+        }
+        .padding(8)
+        .background {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(Theme.surface)
+                .overlay { RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Theme.hairline, lineWidth: 1) }
+                .shadow(color: Theme.shadow, radius: 20, y: 6)
+        }
+    }
+}
+
+/// Untere Navigation (bisheriges Layout): vier reine Icons ohne eigene Fläche, direkt auf dem weichen Unterbau (`ComposerFade`).
 /// Von links: Übersicht, Kalender, Chevron (Menü mit Aufgaben, Notizen, Kontakte), Einstellungen.
 /// Die Icons liegen auf dem Composer-Container (Blur 95 % auf Theme.bg) mit 60 % Reiterfarbe darüber:
 /// aktiv `Theme.text`, inaktiv `Theme.textMuted`. Kontrast (WCAG) am Geräterand, schwächster Reiter:

@@ -32,6 +32,8 @@ struct AppRoot: View {
     @State private var menuOpen = false
     /// Menü ist eingehängt (während des Öffnens und bis die Schließen-Animation fertig ist).
     @State private var menuMounted = false
+    /// Aufklapp-Panel des Chevron-Felds in der Icon-Leiste offen.
+    @State private var moreOpen = false
     @State private var screenWidth: CGFloat = 393
     @State private var safeTop: CGFloat = 59
     private static let menuFraction: CGFloat = 0.82
@@ -114,7 +116,24 @@ struct AppRoot: View {
         return min(10, 8 + 2 * (w - 402) / 38)
     }
 
-    private var composerEdge: CGFloat { safeBottom > 0 ? max(safeBottom - 8, 20) : 16 }
+    /// Neues Layout: Abstand Unterkante Icon-Leiste → Geräterand. iPhone SE 16 pt, mit Home-Indikator 20 pt
+    /// (die Icons sitzen dann knapp über dem Indikator).
+    private var navBottom: CGFloat { safeBottom > 0 ? max(safeBottom - 14, 16) : 16 }
+    /// Neues Layout: Unterkante Composer → Geräterand = Randabstand + 40 pt Icon-Leiste + 8 pt.
+    private var composerEdge: CGFloat { navBottom + NavIconRow.height + 8 }
+
+    /// Deckkraft-Verlauf des Blur-Unterbaus (Maske, nur Alpha): Oberkante 0 %, auf Höhe des oberen Drittels der
+    /// Composer-Zeile 50 %, am Geräterand 100 %.
+    private var housingMask: LinearGradient {
+        LinearGradient(stops: [
+            .init(color: .black.opacity(0), location: 0),   // color-check: ok (Maske, nur Alpha)
+            .init(color: .black.opacity(0.5), location: housingMid), // color-check: ok (Maske, nur Alpha)
+            .init(color: .black, location: 1),              // color-check: ok (Maske, nur Alpha)
+        ], startPoint: .top, endPoint: .bottom)
+    }
+
+    /// Lage des oberen Composer-Drittels im Unterbau (0 = Oberkante, 1 = Geräterand).
+    private var housingMid: CGFloat { (8 + 52 / 3) / Self.composerAreaHeight(edge: composerEdge) }
 
     /// Die Übersicht samt Kopf, Composer und Navigation (wird beim Öffnen des Menüs als Ganzes verschoben).
     private var appBody: some View {
@@ -168,12 +187,16 @@ struct AppRoot: View {
             .animation(.smooth(duration: 0.35), value: showTodayPill)
         }
         .overlay(alignment: .bottom) {
-            // Neues Layout: Liquid-Glass-Unterbau des Composer-Bereichs, volle Breite bis zum Geräterand,
-            // Oberkante 8 pt über dem Composer. Blendet aus, sobald Tastatur oder Datum-Panel den Composer anheben.
+            // Neues Layout: Blur-Unterbau (kein Liquid Glass) um Composer und Icon-Leiste, volle Breite bis zum Geräterand,
+            // Oberkante 8 pt über dem Composer, Deckkraft-Verlauf von oben (0 %) nach unten (100 %, `housingMask`).
+            // Bewusst leicht durchsichtig: Inhalt dahinter bleibt erahnbar, die Icons bleiben lesbar (Theme.bg 55 %).
+            // Blendet aus, sobald Tastatur oder Datum-Panel den Composer anheben.
             if newLayout {
-                UnevenRoundedRectangle(topLeadingRadius: 28, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 28, style: .continuous)
-                    .fill(.clear)
-                    .glassEffect(.regular, in: UnevenRoundedRectangle(topLeadingRadius: 28, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 28, style: .continuous))
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    Theme.bg.opacity(0.55)
+                }
+                    .mask(housingMask)
                     .frame(height: Self.composerAreaHeight(edge: composerEdge))
                     .padding(.bottom, -safeBottom)
                     .opacity(raised || composerActive ? 0 : 1)
@@ -211,8 +234,11 @@ struct AppRoot: View {
             // blendet aus, sobald der Composer aktiv ist.
             Group {
                 if newLayout {
-                    // Neues Layout: Navigation liegt im Menü, unten steht nichts mehr (Edge-Picker: eigenes Overlay).
-                    EmptyView()
+                    // Neues Layout: reine Icons unter dem Composer, 8 pt darunter, `navBottom` über dem Geräterand.
+                    NavIconRow(tab: $tab, moreOpen: $moreOpen, onReselect: { reselectTick &+= 1 },
+                               onSearch: { search.open(byPull: false) })
+                        .padding(.horizontal, 12 + Self.sideExtra(width: screenWidth))
+                        .padding(.bottom, navBottom - safeBottom)
                 } else {
                     BottomNav(tab: $tab, openSettings: { showSettings = true }, onReselect: { reselectTick &+= 1 })
                         .padding(.bottom, BottomNav.bottomGap - safeBottom)
@@ -222,6 +248,25 @@ struct AppRoot: View {
             .allowsHitTesting(!(raised || composerActive))
             .animation(.easeOut(duration: 0.15), value: raised || composerActive)
         }
+        .overlay(alignment: .bottomLeading) {
+            // Aufklapp-Panel des Chevron-Felds (Kontakte, Notizen): Unterkante = Unterkante der Icon-Leiste, links bündig.
+            // Tippen daneben schließt es.
+            if newLayout && moreOpen {
+                ZStack(alignment: .bottomLeading) {
+                    Color.clear.contentShape(Rectangle()).ignoresSafeArea()
+                        .onTapGesture { withAnimation(.smooth(duration: 0.25)) { moreOpen = false } }
+                    MoreNavPanel(current: tab) { t in
+                        if tab == t { reselectTick &+= 1 } else { tab = t }
+                        withAnimation(.smooth(duration: 0.25)) { moreOpen = false }
+                    }
+                    .frame(width: min(260, screenWidth * 0.66))
+                    .padding(.leading, 12 + Self.sideExtra(width: screenWidth))
+                    .padding(.bottom, navBottom - safeBottom)
+                    .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
+                }
+            }
+        }
+        .onChange(of: raised || composerActive) { _, busy in if busy { moreOpen = false } }
         .overlay(alignment: .topTrailing) {
             // Edge-Picker am rechten Rand (Tag wählen), nur wo ein Tag gewählt wird (Übersicht, Termine).
             // Feste Lage für alle Geräte: Unterkante dort, wo die untere rechte Rundung des Hero beginnt.
