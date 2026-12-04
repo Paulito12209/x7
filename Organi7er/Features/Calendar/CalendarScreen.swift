@@ -2,13 +2,6 @@ import SwiftUI
 import SwiftData
 import UIKit
 
-/// Segment-Auswahl der Termin-Ansicht (wie Android: Entwürfe · Aktiv · Erledigt).
-private enum CalFilter: String, CaseIterable, Identifiable {
-    case draft, active, done
-    var id: String { rawValue }
-    var label: String { switch self { case .draft: "Entwürfe"; case .active: "Aktiv"; case .done: "Erledigt" } }
-}
-
 /// Montag als erster Wochentag, deutsches Datumsformat.
 private var calDE: Calendar {
     var c = Calendar(identifier: .gregorian)
@@ -47,17 +40,19 @@ private func calAgo(_ d: Date) -> String {
     d.formatted(.relative(presentation: .named, unitsStyle: .wide).locale(Locale(identifier: "de_DE")))
 }
 
-/// Termine: Kopfzeile mit Monat (Tippen = Monatswahl) und „Heute“, Segment, Wochenleiste, Farblegende, Tagesliste.
+/// Termine: Kopfzeile, Wochenleiste, Farblegende, Tagesliste; Filter (Entwürfe · Aktiv · Erledigt) im Tab-Container hinter dem Composer (AppRoot).
+/// Monat und Datum zeigt der Edge-Picker rechts, „Heute“ die Pille über dem Composer.
 struct CalendarScreen: View {
     var openSearch: () -> Void = {}
     var openSettings: () -> Void = {}
 
     @Query private var events: [Event]
     @Query private var calendarEntities: [CalendarEntity]
-    @State private var filter: CalFilter = .active
+    @Environment(StatusFilterStore.self) private var filters
+    /// Filter kommt aus dem Tab-Container hinter dem Composer (AppRoot).
+    private var filter: StatusFilter { filters.events }
     @State private var selectedDay: Date = Calendar.current.startOfDay(for: .now)
     @Environment(DayNav.self) private var dayNav
-    @State private var showMonthPicker = false
     @State private var editing: Event?
     @State private var editPlanning = false
 
@@ -69,37 +64,7 @@ struct CalendarScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScreenHeader(title: "Termine", openSearch: openSearch, openSettings: openSettings, eyebrow: {
-                HStack(spacing: 10) {
-                    Button { showMonthPicker = true } label: {
-                        HStack(spacing: 4) {
-                            Text(selectedDay.formatted(.dateTime.month(.wide).year().locale(Locale(identifier: "de_DE"))))
-                            Image(systemName: "chevron.down").font(.caption.weight(.semibold))
-                        }
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Theme.textSoft)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Monat wählen")
-
-                    Spacer(minLength: 0)
-
-                    if filter == .active && !calDE.isDateInToday(selectedDay) {
-                        Button("Heute") {
-                            withAnimation(.snappy) { selectedDay = calDE.startOfDay(for: .now) }
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .buttonStyle(.glass)
-                    }
-                }
-            })
-
-            Picker("Ansicht", selection: $filter) {
-                ForEach(CalFilter.allCases) { Text($0.label).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, Theme.margin)
-            .padding(.top, 12)
+            ScreenHeader(title: "Termine", openSearch: openSearch, openSettings: openSettings)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -120,7 +85,7 @@ struct CalendarScreen: View {
                 }
                 .padding(.horizontal, Theme.margin)
                 .padding(.top, 14)
-                .padding(.bottom, 16)
+                .padding(.bottom, 16 + 60) // Platz für den Tab-Container hinter dem Composer
             }
             .scrollIndicators(.hidden)
             .pullToSearch()
@@ -132,7 +97,6 @@ struct CalendarScreen: View {
             withAnimation(.snappy) { selectedDay = calDE.date(byAdding: .day, value: dayNav.stepValue, to: selectedDay) ?? selectedDay }
         }
         .onChange(of: dayNav.todayTick) { _, _ in withAnimation(.snappy) { selectedDay = calDE.startOfDay(for: .now) } }
-        .sheet(isPresented: $showMonthPicker) { monthSheet.appAppearance() }
         .sheet(item: $editing) { e in
             CalEventSheet(event: e, planning: editPlanning, calendarNames: calendarNames).appAppearance()
         }
@@ -165,7 +129,7 @@ struct CalendarScreen: View {
         return sDay == d
     }
 
-    // MARK: Kopf-Monat, Titel und Legende
+    // MARK: Titel und Legende
 
     private var dayTitle: String {
         let de = Locale(identifier: "de_DE")
@@ -174,20 +138,6 @@ struct CalendarScreen: View {
         if calDE.isDateInTomorrow(selectedDay) { return "Morgen · \(short)" }
         if calDE.isDateInYesterday(selectedDay) { return "Gestern · \(short)" }
         return selectedDay.dayTitle
-    }
-
-    private var monthSheet: some View {
-        NavigationStack {
-            DatePicker("Tag", selection: $selectedDay, displayedComponents: .date)
-                .datePickerStyle(.graphical)
-                .labelsHidden()
-                .environment(\.locale, Locale(identifier: "de_DE"))
-                .tint(Theme.tint)
-                .padding(.horizontal)
-                .navigationTitle("Monat wählen")
-                .navigationBarTitleDisplayMode(.inline)
-        }
-        .presentationDetents([.medium, .large])
     }
 
     /// Farblegende der Kalender (wie Android).

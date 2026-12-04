@@ -1,27 +1,6 @@
 import SwiftUI
 import SwiftData
 
-/// Segment-Auswahl der Aufgaben-Ansicht (wie Android).
-private enum TskFilter: String, CaseIterable, Identifiable {
-    case draft, active, done
-    var id: String { rawValue }
-    var label: String { switch self { case .draft: "Entwürfe"; case .active: "Aktiv"; case .done: "Erledigt" } }
-}
-
-/// Pille: aktiv volle Akzentfläche mit passender Schrift, sonst Glas mit Theme-Text.
-private struct PillStyle: ViewModifier {
-    let selected: Bool
-    func body(content: Content) -> some View {
-        if selected {
-            content.tokenFill(.accent, in: Capsule())
-        } else {
-            content
-                .foregroundStyle(Theme.textMuted)
-                .glassEffect(.regular.interactive(), in: .capsule)
-        }
-    }
-}
-
 /// Montag als erster Wochentag, deutsches Datumsformat.
 private var tskDE: Calendar {
     var c = Calendar(identifier: .gregorian)
@@ -77,21 +56,19 @@ struct TasksScreen: View {
     var openSettings: () -> Void = {}
 
     @Query private var tasks: [TaskItem]
-    @State private var filter: TskFilter = .active
+    @Environment(StatusFilterStore.self) private var filters
+    /// Filter kommt aus dem Tab-Container hinter dem Composer (AppRoot).
+    private var filter: StatusFilter { filters.tasks }
+    @Environment(\.tabContainerTop) private var tabContainerTop
     @State private var sortByPriority = false
     @State private var showOlderDone = false
     @State private var editing: TaskItem?
     @State private var editPlanning = false
     @State private var lastDone: TaskItem?
     @State private var undoToken = UUID()
-    @State private var keyboardVisible = false
 
-    /// Pillen sitzen 12 pt über dem Composer (Unterkante `BottomNav.composerBottom`, Höhe ca. 56 pt).
-    /// Das Overlay ignoriert die Safe Area (AppRoot setzt dort ein großes `safeAreaPadding`), der Wert gilt ab Geräterand.
-    private static let pillsBottom: CGFloat = BottomNav.composerBottom + 56 + 12
-    /// Platz am Listenende: Pillenhöhe (ca. 44 pt) + Luft, damit der letzte Eintrag darüber hinaus scrollt.
-    /// Liste endet bereits am Composer-Unterbau, daher nur Überstand der Pillen plus Abstand.
-    private static let listBottomInset: CGFloat = 16 + 56
+    /// Platz am Listenende, damit der letzte Eintrag über den Tab-Container hinaus scrollt.
+    private static let listBottomInset: CGFloat = 16 + 60
 
     private struct TskGroup: Identifiable {
         let title: String
@@ -135,12 +112,12 @@ struct TasksScreen: View {
             .pullToSearch()
             .scrollsToTopOnReselect()
         }
-        .overlay(alignment: .bottom) { bottomOverlay }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            withAnimation(.easeOut(duration: 0.15)) { keyboardVisible = true }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            withAnimation(.easeOut(duration: 0.15)) { keyboardVisible = false }
+        .overlay(alignment: .bottom) {
+            // Rückgängig-Leiste 10 pt über dem Tab-Container (Abstand ab Geräterand, daher Safe Area ignorieren).
+            undoBar
+                .padding(.bottom, tabContainerTop + 10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .ignoresSafeArea()
         }
         .animation(.snappy, value: lastDone?.persistentModelID)
         .task(id: undoToken) {
@@ -171,40 +148,6 @@ struct TasksScreen: View {
     private func reopen(_ t: TaskItem) {
         t.status = .active
         t.doneAt = nil
-    }
-
-    /// Unten: Rückgängig-Leiste über den schwebenden Filter-Pillen, beides über dem Composer.
-    private var bottomOverlay: some View {
-        VStack(spacing: 10) {
-            undoBar
-            filterPills
-                .opacity(keyboardVisible ? 0 : 1)
-                .allowsHitTesting(!keyboardVisible)
-        }
-        .padding(.bottom, Self.pillsBottom)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .ignoresSafeArea()
-    }
-
-    /// Drei Liquid-Glass-Pillen; die aktive mit voller Akzentfläche.
-    private var filterPills: some View {
-        GlassEffectContainer(spacing: 8) {
-            HStack(spacing: 8) {
-                ForEach(TskFilter.allCases) { f in
-                    Button {
-                        withAnimation(.snappy) { filter = f }
-                    } label: {
-                        Text(f.label)
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 16)
-                            .frame(height: 40)
-                    }
-                    .buttonStyle(.plain)
-                    .modifier(PillStyle(selected: filter == f))
-                    .accessibilityAddTraits(filter == f ? .isSelected : [])
-                }
-            }
-        }
     }
 
     /// Rückgängig-Leiste nach dem Abhaken (verschwindet nach 4 Sekunden).

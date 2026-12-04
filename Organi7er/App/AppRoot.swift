@@ -48,6 +48,8 @@ struct AppRoot: View {
     /// Unterer Sicherheitsbereich des Fensters. Wird einmal beim Erscheinen gelesen (`readSafeBottom`),
     /// nie während `body`: Das Fenster dort abzufragen erzeugt einen AttributeGraph-Zyklus und der Reiterwechsel hängt.
     @State private var safeBottom: CGFloat = 34
+    /// Filter (Entwürfe · Aktiv · Erledigt) für Termine und Aufgaben; der Tab-Container sitzt hier, die Screens lesen ihn.
+    @State private var filters = StatusFilterStore()
     private func readSafeBottom() {
         let insets = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets
         safeBottom = insets?.bottom ?? 34
@@ -106,8 +108,14 @@ struct AppRoot: View {
 
     /// Neues Layout: Platz der früheren Datumsleiste unter dem Composer ist weg (Composer rückt nach unten, Kopf wächst).
     private var showTodayPill: Bool {
-        newLayout && (tab == .overview || tab == .events) && !raised && !composerActive
-            && !Calendar.current.isDateInToday(dayNav.day)
+        newLayout && (tab == .overview || tab == .events) && !Calendar.current.isDateInToday(dayNav.day)
+    }
+
+    /// Ein- und Ausblenden von Glas-Bereich, Tab-Container, Reiter-Leiste, Edge-Picker und „Heute“-Pille, wenn der
+    /// Composer aktiv wird: sofort und schnell weg (vor Tastatur/Panel), zurück erst, wenn der Composer wieder unten steht
+    /// (er fährt 0,25 s) – so taucht nichts auf, solange darunter noch eine Lücke offen ist.
+    private var chromeAnimation: Animation {
+        raised || composerActive ? .easeOut(duration: 0.12) : .easeOut(duration: 0.2).delay(0.22)
     }
 
     /// Neues Layout: Höhe des Liquid-Glass-Composer-Bereichs ab Geräterand = Randabstand + 48 pt Composer + 8 pt Innenabstand oben.
@@ -126,6 +134,23 @@ struct AppRoot: View {
     /// Neues Layout: Unterkante Composer → Geräterand = Randabstand + 40 pt Icon-Leiste + 8 pt.
     private var composerEdge: CGFloat { navBottom + NavIconRow.height + 8 }
 
+    /// Oberkante des Composer-Bereichs ab Geräterand (neues Layout: Liquid-Glass-Fläche, sonst Composer-Oberkante).
+    private var composerAreaTop: CGFloat {
+        newLayout ? Self.composerAreaHeight(edge: composerEdge) : BottomNav.composerBottom + 56
+    }
+
+    /// „Heute“-Pille bei Terminen 12 pt über dem Tab-Container statt über dem Composer-Bereich.
+    private var todayPillLift: CGFloat { tab == .events ? TabContainer.extraHeight : 0 }
+
+    /// Tab-Container nur auf Terminen und Aufgaben.
+    private var tabFilter: Binding<StatusFilter>? {
+        switch tab {
+        case .events: Binding(get: { filters.events }, set: { filters.events = $0 })
+        case .tasks: Binding(get: { filters.tasks }, set: { filters.tasks = $0 })
+        default: nil
+        }
+    }
+
     /// Neues Layout: Seitenabstand der Reiter-Leiste (Feldkante) zum Geräterand; Icon-Kante = 28 + 12 = 40 pt.
     static let navSideInset: CGFloat = 28
 
@@ -143,6 +168,8 @@ struct AppRoot: View {
                 }
             }
             .safeAreaPadding(.bottom, newLayout ? 72 + composerEdge - 22 : 72 + BottomNav.composerBottom - 30) // 30 = bisheriger Abstand Composer → Geräterand
+            .environment(\.tabContainerTop, composerAreaTop + TabContainer.extraHeight)
+            .environment(filters)
         }
         .overlay(alignment: .leading) {
             // Neues Layout: vom linken Rand nach rechts wischen öffnet das Menü (auf allen Reiterseiten).
@@ -166,7 +193,21 @@ struct AppRoot: View {
             }
         }
         .overlay(alignment: .bottom) {
-            // „Heute“-Pille: 12 pt über dem Glas-Unterbau des Composers, solange ein anderer Tag gewählt ist. Gleitet wie ein
+            // Tab-Container (Termine, Aufgaben): hinter dem Composer-Glas, vom Geräterand bis 52 pt über den Composer-Bereich,
+            // getönt in der Reiterfarbe; die Filter-Zeile darin sitzt 8 pt über dem Composer-Bereich.
+            // Blendet wie der Glas-Bereich aus, sobald der Composer aktiv ist (Tastatur, Datum-Panel).
+            if let selection = tabFilter {
+                TabContainer(selection: selection, pair: tab.pair, areaHeight: composerAreaTop, radius: Self.composerAreaRadius)
+                    .padding(.bottom, -safeBottom)
+                    // Kein allowsHitTesting-Umschalten: Ändert sich die Trefferfläche unter dem Finger, während die
+                    // Composer-Geste läuft, startet SwiftUI sie neu und rendert endlos (App hing). Bei aktivem Composer
+                    // fängt ohnehin der Backdrop darüber alle Tipps ab.
+                    .opacity(raised || composerActive ? 0 : 1)
+                    .animation(chromeAnimation, value: raised || composerActive)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            // „Heute“-Pille: 12 pt über dem Glas-Unterbau des Composers (bei Terminen über dem Tab-Container), solange ein anderer Tag gewählt ist. Gleitet wie ein
             // Toast hinter den Unterbau nach unten weg (liegt unter dessen Overlay) und kommt auf demselben Weg zurück.
             ZStack {
                 if showTodayPill {
@@ -175,10 +216,15 @@ struct AppRoot: View {
                 }
             }
             // Feld reicht von der Pillen-Oberkante bis zur Mitte des Composers und schneidet ab: Die Pille verschwindet hinter ihm.
-            .frame(maxWidth: .infinity, minHeight: 40 + 12 + 8 + 24, maxHeight: 40 + 12 + 8 + 24, alignment: .top)
+            .frame(maxWidth: .infinity, minHeight: 40 + 12 + 8 + 24 + todayPillLift,
+                   maxHeight: 40 + 12 + 8 + 24 + todayPillLift, alignment: .top)
             .clipped()
             .padding(.bottom, composerEdge - safeBottom + 24)
             .animation(.smooth(duration: 0.35), value: showTodayPill)
+            // Bei aktivem Composer nur ausblenden (nicht wegschieben), zurück im Takt von Glas und Tab-Container.
+            .opacity(raised || composerActive ? 0 : 1)
+            .allowsHitTesting(!(raised || composerActive))
+            .animation(chromeAnimation, value: raised || composerActive)
         }
         .overlay(alignment: .bottom) {
             // Neues Layout: Composer-Bereich als Liquid Glass um Composer und Icon-Leiste, volle Breite bis zum Geräterand,
@@ -193,7 +239,7 @@ struct AppRoot: View {
                     .padding(.bottom, -safeBottom)
                     .opacity(raised || composerActive ? 0 : 1)
                     .allowsHitTesting(false)
-                    .animation(.easeOut(duration: 0.15), value: raised || composerActive)
+                    .animation(chromeAnimation, value: raised || composerActive)
             }
         }
         .overlay(alignment: .bottom) {
@@ -238,7 +284,7 @@ struct AppRoot: View {
             }
             .opacity(raised || composerActive ? 0 : 1)
             .allowsHitTesting(!(raised || composerActive))
-            .animation(.easeOut(duration: 0.15), value: raised || composerActive)
+            .animation(chromeAnimation, value: raised || composerActive)
         }
         .overlay(alignment: .bottomLeading) {
             // Aufklapp-Panel des Chevron-Felds (Kontakte, Notizen): Unterkante = Unterkante der Icon-Leiste, links bündig.
@@ -258,7 +304,9 @@ struct AppRoot: View {
                 }
             }
         }
-        .onChange(of: raised || composerActive) { _, busy in if busy { moreOpen = false } }
+        .onChange(of: raised || composerActive, initial: true) { _, busy in
+            if busy { moreOpen = false }
+        }
         .overlay(alignment: .topTrailing) {
             // Edge-Picker am rechten Rand (Tag wählen), nur wo ein Tag gewählt wird (Übersicht, Termine).
             // Feste Lage für alle Geräte: Unterkante dort, wo die untere rechte Rundung des Hero beginnt.
@@ -267,7 +315,7 @@ struct AppRoot: View {
                     .padding(.top, DayEdgePicker.top)
                     .opacity(raised || composerActive ? 0 : 1)
                     .allowsHitTesting(!(raised || composerActive))
-                    .animation(.easeOut(duration: 0.15), value: raised || composerActive)
+                    .animation(chromeAnimation, value: raised || composerActive)
             }
         }
         .overlay(alignment: .bottom) {
