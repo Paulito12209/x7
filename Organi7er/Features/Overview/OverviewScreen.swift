@@ -525,7 +525,6 @@ struct OverviewScreen: View {
                 title = "Nichts geplant"
             }
 
-            let raw = nextEvent?.link ?? ""
             return OvDay(
                 date: day,
                 letter: ["M", "D", "M", "D", "F", "S", "S"][ovWeekdayIndex(day)],
@@ -541,10 +540,11 @@ struct OverviewScreen: View {
                 nextTitle: title,
                 nextKind: kind,
                 nextTime: time,
-                nextLink: raw.isEmpty ? nil : URL(string: raw),
+                nextLink: nextEvent.flatMap { EntryLink.url($0.link) },
+                nextLocation: nextEvent?.location.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
                 nextRef: nextEvent.map { OvRef.event($0) } ?? openTask.map { OvRef.task($0) },
                 photo: nextEvent?.imageData,
-                contactImage: (nextEvent?.contact ?? (nextEvent == nil ? openTask?.contact : nil))?.cardImageData,
+                contactImage: nextEvent?.previewImage ?? (nextEvent == nil ? openTask?.previewImage : nil),
                 birthday: dayEvents.contains { $0.isBirthday }
             )
         }
@@ -568,7 +568,7 @@ struct OverviewScreen: View {
             type: .event,
             title: e.title.isEmpty ? "Ohne Titel" : e.title,
             meta: meta,
-            image: e.imageData ?? e.contact?.cardImageData,
+            image: e.previewImage,
             contact: e.contact,
             focused: e.focused,
             openedAt: e.openedAt,
@@ -593,7 +593,7 @@ struct OverviewScreen: View {
             type: .task,
             title: t.title.isEmpty ? "Ohne Titel" : t.title,
             meta: meta,
-            image: t.contact?.cardImageData,
+            image: t.previewImage,
             contact: t.contact,
             focused: t.focused && t.status != .done,
             openedAt: t.openedAt,
@@ -611,7 +611,7 @@ struct OverviewScreen: View {
             type: .note,
             title: title,
             meta: n.status == .draft ? "Notiz · Entwurf" : "Notiz",
-            image: n.contact?.cardImageData,
+            image: n.previewImage,
             contact: n.contact,
             focused: n.focused,
             openedAt: n.openedAt,
@@ -709,12 +709,15 @@ private struct OvDay: Identifiable {
     /// Für die „Als Nächstes“-Karte getrennt: Art („Als Nächstes“, „Ganztägig“, „Aufgabe“ …) und Uhrzeit („18:30“ oder leer).
     let nextKind: String
     let nextTime: String
+    /// Meeting-Link des nächsten Termins (nil = keiner).
     let nextLink: URL?
+    /// Ort des nächsten Termins (leer = keiner): öffnet eine Karten-App.
+    let nextLocation: String
     /// Eintrag, der sich über den Pfeil oben rechts öffnet (nil = nichts zum Öffnen).
     let nextRef: OvRef?
     /// Titelbild des nächsten Termins: füllt die große Karte.
     let photo: Data?
-    /// Kontaktbild des nächsten Eintrags (Termin oder Aufgabe): Hintergrund der „Als Nächstes“-Karte.
+    /// Vorschaubild des nächsten Eintrags (eigenes Bild, sonst Kontaktbild): Hintergrund der „Als Nächstes“-Karte.
     let contactImage: Data?
     let birthday: Bool
 
@@ -1123,7 +1126,9 @@ private struct OvHeroCounters: View {
 }
 
 /// „Als Nächstes“-Karte im Kopf (neues Layout): außen Liquid Glass, innen eine matte Karte mit Art, Uhrzeit und Titel des
-/// nächsten Eintrags. Darunter ⋯ (Menü), „Öffnen“ und – nur bei Video-Link – der Link. Leerer Tag: nur die matte Karte.
+/// nächsten Eintrags; Tipp auf die Karte öffnet den Eintrag. Darunter ⋯ (Menü) und eine lange Pille:
+/// Meeting-Link → „Meeting öffnen ↗“ (plus runder Standort-Knopf rechts, falls es auch einen Ort gibt),
+/// nur Ort → „Standort öffnen ↗“, weder noch → „Öffnen“ (Bearbeiten-Sheet). Leerer Tag: nur die matte Karte.
 private struct OvHeroCard: View {
     let day: OvDay
     var onOpen: (OvRef) -> Void
@@ -1182,7 +1187,10 @@ private struct OvHeroCard: View {
                 shape.fill(Theme.heroCardFill)
             }
         }
+        .contentShape(RoundedRectangle(cornerRadius: Self.outerRadius - Self.inset, style: .continuous))
+        .onTapGesture { if let ref = day.nextRef { onOpen(ref) } }
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(day.nextRef == nil ? [] : .isButton)
         .accessibilityAdjustableAction { dir in onStep(dir == .increment ? 1 : -1) }
     }
 
@@ -1206,29 +1214,43 @@ private struct OvHeroCard: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Mehr Aktionen")
 
-            Button { onOpen(ref) } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.up.right").font(.system(size: 14, weight: .semibold))
-                    Text("Öffnen").font(.system(size: 15, weight: .semibold))
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: Self.buttonSize)
-                .tokenFill(.inverse, in: Capsule())
-                .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(day.nextTitle)
-
             if let link = day.nextLink {
-                Link(destination: link) {
-                    Image(systemName: "video.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .frame(width: Self.buttonSize, height: Self.buttonSize)
-                        .tokenFill(.muted, in: Circle())
+                Link(destination: link) { pill("Meeting öffnen", arrow: true) }
+                    .accessibilityValue(day.nextTitle)
+                if !day.nextLocation.isEmpty {
+                    OpenLocationButton(location: day.nextLocation) {
+                        Image(systemName: "mappin.and.ellipse")
+                            .font(.system(size: 16, weight: .semibold))
+                            .frame(width: Self.buttonSize, height: Self.buttonSize)
+                            .tokenFill(.muted, in: Circle())
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Standort öffnen")
+                    .accessibilityValue(day.nextLocation)
                 }
-                .accessibilityLabel("Link öffnen")
+            } else if !day.nextLocation.isEmpty {
+                OpenLocationButton(location: day.nextLocation) { pill("Standort öffnen", arrow: true) }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(day.nextLocation)
+            } else {
+                Button { onOpen(ref) } label: { pill("Öffnen", arrow: false) }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(day.nextTitle)
             }
         }
+    }
+
+    /// Lange Pille (volle Fläche `inverse`); Pfeil ↗ nur, wenn sie etwas außerhalb der App öffnet.
+    private func pill(_ title: String, arrow: Bool) -> some View {
+        HStack(spacing: 6) {
+            Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+            if arrow { Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .bold)) }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: Self.buttonSize)
+        .tokenFill(.inverse, in: Capsule())
+        .contentShape(Capsule())
     }
 }
 
@@ -1590,10 +1612,10 @@ private struct OvFocusCard: View {
     let entry: OvEntry
 
     var body: some View {
-        if let photo = ImageCache.image(entry.image) {
-            // Mit Bild: festes Querformat 16:9 bei Höhe 112, Bild oben ausgerichtet, weiße Schrift auf dem Halo.
+        if let photo = ImageCache.thumbnail(entry.image) {
+            // Mit Bild: festes Querformat, Bild beginnt oben (Porträts: Gesichter bleiben sichtbar), weiße Schrift.
             Color.clear
-                .overlay { Image(uiImage: photo).resizable().scaledToFill() }
+                .overlay(alignment: .top) { Image(uiImage: photo).resizable().scaledToFill() }
                 .overlay {
                     LinearGradient(stops: [
                         .init(color: Theme.mediaScrim.opacity(0.38), location: 0),
@@ -1688,8 +1710,8 @@ private struct OvFeedRow: View {
     /// Zeile in der gruppierten Liste (neues Layout): Icon-Kachel, Titel, Untertitel, ohne eigene Fläche.
     var grouped = false
 
-    /// Zeile liegt auf dem (abgedunkelten) Kontaktbild → Schrift `onMedia`.
-    private var onImage: Bool { !grouped && entry.contact?.cardImageData != nil }
+    /// Zeile liegt auf dem (abgedunkelten) Vorschaubild → Schrift und Icon `onMedia`.
+    private var onImage: Bool { !grouped && entry.image != nil }
 
     /// Metazeile: Art · Angaben · Status · Zeit, getrennt mit „•“. Status steht hier als Text (keine Pille).
     private var metaLine: String {
@@ -1703,17 +1725,10 @@ private struct OvFeedRow: View {
         if grouped { groupedBody } else { tileBody }
     }
 
+    /// Links immer das Icon der Art, rechts (falls verknüpft) das Kontaktbild.
     private var groupedBody: some View {
         HStack(spacing: 14) {
-            if let c = entry.contact {
-                ContactAvatar(contact: c, size: 38)
-            } else {
-                Image(systemName: entry.type.icon)
-                    .font(.system(size: 18))
-                    .foregroundStyle(Theme.textMuted)
-                    .frame(width: 38, height: 38)
-                    .background(Theme.fillMuted, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
+            OvTypeIcon(icon: entry.type.icon, size: 38, radius: 12, onImage: false)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.title)
                     .font(.system(size: 16, weight: .semibold))
@@ -1725,6 +1740,7 @@ private struct OvFeedRow: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if let c = entry.contact { ContactAvatar(contact: c, size: 30) }
         }
         .padding(.horizontal, 16).padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1733,15 +1749,7 @@ private struct OvFeedRow: View {
 
     private var tileBody: some View {
         HStack(spacing: 14) {
-            if let c = entry.contact {
-                ContactAvatar(contact: c, size: 34)
-            } else {
-                Image(systemName: entry.type.icon)
-                    .font(.system(size: 17))
-                    .foregroundStyle(Theme.text)
-                    .frame(width: 34, height: 34)
-                    .background(Theme.fillMuted, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            }
+            OvTypeIcon(icon: entry.type.icon, size: 34, radius: 11, onImage: onImage)
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.title)
                     .font(.body.weight(.medium))
@@ -1752,18 +1760,48 @@ private struct OvFeedRow: View {
                     .foregroundStyle(onImage ? Theme.onMedia.opacity(0.8) : Theme.textSoft)
                     .lineLimit(1)
             }
+            .mediaTextShadow(onImage)
             .frame(maxWidth: .infinity, alignment: .leading)
+            if let c = entry.contact {
+                ContactAvatar(contact: c, size: 30)
+                    .overlay(Circle().stroke(Theme.onMedia.opacity(onImage ? 0.7 : 0), lineWidth: 1.5))
+            }
         }
-        .mediaTextShadow(onImage)
         .padding(.horizontal, 16)
         // Feste Höhe: alle Kacheln gleich groß, egal wie lang Titel oder Meta sind.
         .frame(maxWidth: .infinity, minHeight: 72, maxHeight: 72, alignment: .leading)
         .background {
-            if let data = entry.contact?.cardImageData { ContactBackdrop(data: data, dim: 0.7) }
+            if let data = entry.image { ContactBackdrop(data: data, dim: 0.7) }
         }
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.surface))
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}
+
+/// Icon der Eintragsart in einer kleinen Kachel. Ohne Bild: Fläche `fillMuted`, Icon `text`.
+/// Auf einem Bild: Liquid Glass (dunkel erzwungen, damit es auf dem abgedunkelten Foto nicht hell wird), Icon `onMedia`.
+private struct OvTypeIcon: View {
+    let icon: String
+    let size: CGFloat
+    let radius: CGFloat
+    let onImage: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let glyph = Image(systemName: icon)
+            .font(.system(size: size * 0.5))
+            .frame(width: size, height: size)
+        if onImage {
+            glyph
+                .foregroundStyle(Theme.onMedia)
+                .glassEffect(.regular, in: shape)
+                .environment(\.colorScheme, .dark)
+        } else {
+            glyph
+                .foregroundStyle(Theme.text)
+                .background(Theme.fillMuted, in: shape)
+        }
     }
 }
 

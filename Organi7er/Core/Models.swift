@@ -163,3 +163,19 @@ extension Contact {
         return cal.dateComponents([.day], from: cal.startOfDay(for: date), to: next).day
     }
 }
+
+// MARK: - Vorschaubild
+
+/// Bild, das ein Eintrag überall als Hintergrund zeigt (Karte, Kachel, Zeile, Fokus, Hero):
+/// zuerst das eigene Bild des Eintrags, sonst das Bild des verknüpften Kontakts.
+extension Event {
+    var previewImage: Data? { imageData ?? contact?.cardImageData }
+}
+
+extension TaskItem {
+    var previewImage: Data? { contact?.cardImageData }
+}
+
+extension Note {
+    var previewImage: Data? { imageData.first ?? contact?.cardImageData }
+}

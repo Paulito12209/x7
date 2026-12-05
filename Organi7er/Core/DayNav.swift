@@ -147,8 +147,9 @@ struct DayEdgePicker: View {
 }
 
 /// „Heute“-Pille (neues Layout): schwebt 12 pt über dem Composer-Unterbau, solange nicht heute gewählt ist.
-/// Ruhe: helle Fläche (`surface`) mit ausgegrautem Kreis rechts. Tipp: Kreis füllt sich (hell schwarz, dunkel weiß,
-/// `fillInverse`) mit Haken, kurz darauf springt der Tag auf heute und die Pille gleitet weg.
+/// Ruhe: helle Fläche (`surface`) mit ausgegrautem Kreis rechts. Tipp: die ganze Pille kippt auf `fillInverse`
+/// (hell schwarz, dunkel weiß), Schrift und Kreis werden `onFillInverse`, der Haken darin `fillInverse`.
+/// Kurz darauf springt der Tag auf heute und die Pille gleitet weg.
 struct TodayPill: View {
     var action: () -> Void
     @State private var checked = false
@@ -165,16 +166,16 @@ struct TodayPill: View {
             HStack(spacing: 10) {
                 Text("Heute")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.onSurface)
+                    .foregroundStyle(checked ? Theme.onFillInverse : Theme.onSurface)
                 ZStack {
                     Circle().strokeBorder(Theme.textSoft, lineWidth: 1.5)
                         .opacity(checked ? 0 : 1)
-                    Circle().fill(Theme.fillInverse)
+                    Circle().fill(Theme.onFillInverse)
                         .scaleEffect(checked ? 1 : 0.3)
                         .opacity(checked ? 1 : 0)
                     Image(systemName: "checkmark")
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(Theme.onFillInverse)
+                        .foregroundStyle(Theme.fillInverse)
                         .opacity(checked ? 1 : 0)
                 }
                 .frame(width: 20, height: 20)
@@ -182,8 +183,8 @@ struct TodayPill: View {
             .padding(.leading, 16)
             .padding(.trailing, 10)
             .frame(height: 40)
-            .background(Theme.surface, in: Capsule())
-            .overlay { Capsule().strokeBorder(Theme.hairlineSoft, lineWidth: 1) }
+            .background(checked ? Theme.fillInverse : Theme.surface, in: Capsule())
+            .overlay { Capsule().strokeBorder(Theme.hairlineSoft, lineWidth: 1).opacity(checked ? 0 : 1) }
             .shadow(color: Theme.hairline, radius: 8, y: 2)
             .contentShape(Capsule())
         }

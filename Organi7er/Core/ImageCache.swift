@@ -1,4 +1,5 @@
 import UIKit
+import ImageIO
 
 /// Dekodierte Bilder aus gespeicherten `Data`. Ohne Cache dekodiert jeder Body-Neuaufbau (Kopfzeile, Menü, Listenzeilen)
 /// das Foto erneut auf dem Hauptthread. Hier wird jedes Bild einmal dekodiert und für die Anzeige vorbereitet.
@@ -18,6 +19,26 @@ enum ImageCache {
         let image = raw.preparingForDisplay() ?? raw
         let cost = Int(image.size.width * image.scale * image.size.height * image.scale * 4)
         cache.setObject(image, forKey: key, cost: cost)
+        return image
+    }
+
+    /// Verkleinerte Fassung für Hintergründe von Karten und Zeilen (längste Kante höchstens `maxPixel`).
+    /// Dekodiert direkt verkleinert (ImageIO), statt ein 12-MP-Foto voll zu laden: weniger Speicher, flüssiges Scrollen.
+    static func thumbnail(_ data: Data?, maxPixel: Int = 1200) -> UIImage? {
+        guard let data, !data.isEmpty else { return nil }
+        let key = "\(key(for: data))@\(maxPixel)" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        let opts: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let src = CGImageSourceCreateWithData(data as CFData, opts as CFDictionary) else { return image(data) }
+        let thumbOpts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, thumbOpts as CFDictionary) else { return image(data) }
+        let image = UIImage(cgImage: cg)
+        cache.setObject(image, forKey: key, cost: cg.width * cg.height * 4)
         return image
     }
 

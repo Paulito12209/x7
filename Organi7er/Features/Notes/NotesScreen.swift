@@ -238,7 +238,7 @@ struct NtNoteRow: View {
     let shape: UnevenRoundedRectangle
     var draft = false
     /// Verknüpfter Kontakt mit Bild → Bild als Hintergrund, Schrift `onMedia` (in beiden Modi gleich).
-    private var onImage: Bool { note.contact?.cardImageData != nil }
+    private var onImage: Bool { note.previewImage != nil }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -282,7 +282,7 @@ struct NtNoteRow: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            if let data = note.contact?.cardImageData { ContactBackdrop(data: data) } else { Theme.surface }
+            if let data = note.previewImage { ContactBackdrop(data: data) } else { Theme.surface }
         }
         .clipShape(shape)
         .contentShape(shape)

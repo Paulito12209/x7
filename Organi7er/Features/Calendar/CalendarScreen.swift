@@ -324,7 +324,7 @@ private struct CalEventRow: View {
     private var isDone: Bool { event.status == .done }
     private var isCancelled: Bool { event.subStatus == .cancelled }
     /// Karte liegt auf dem (abgedunkelten) Kontaktbild → Schrift `onMedia`, in beiden Modi gleich.
-    private var onImage: Bool { event.contact?.cardImageData != nil }
+    private var onImage: Bool { event.previewImage != nil }
 
     private var rangeText: String {
         guard let s = event.start else { return "" }
@@ -389,7 +389,7 @@ private struct CalEventRow: View {
             .mediaTextShadow(onImage) // Schrift auf dem Kontaktbild lesbar, egal wie hell das Foto ist
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
-            .frame(maxWidth: .infinity, minHeight: event.contact?.cardImageData == nil ? 64 : 96, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: onImage ? 96 : 64, alignment: .leading)
             .overlay(alignment: .topTrailing) {
                 if let c = event.contact {
                     ContactAvatar(contact: c, size: 26)
@@ -398,8 +398,8 @@ private struct CalEventRow: View {
                 }
             }
             .background {
-                // Verknüpfter Kontakt mit Bild: Bild als Kartenhintergrund, sonst normale Fläche.
-                if let data = event.contact?.cardImageData {
+                // Eigenes Bild oder Kontaktbild als Kartenhintergrund, sonst normale Fläche.
+                if let data = event.previewImage {
                     ContactBackdrop(data: data)
                 } else {
                     Theme.surface
@@ -575,11 +575,26 @@ struct CalEventSheet: View {
                 }
 
                 Section {
-                    TextField(themed: "Ort", text: $location)
-                    TextField(themed: "Link, z. B. Meeting-Link", text: $link)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                    // Eingeben wie gewohnt; Knopf rechts öffnet den Ort in einer Karten-App bzw. den Link außerhalb.
+                    HStack(spacing: 8) {
+                        TextField(themed: "Ort", text: $location)
+                        if !location.trimmingCharacters(in: .whitespaces).isEmpty {
+                            OpenLocationButton(location: location) { CalOpenGlyph(icon: "mappin.and.ellipse") }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Standort in Karten öffnen")
+                        }
+                    }
+                    HStack(spacing: 8) {
+                        TextField(themed: "Link, z. B. Meeting-Link", text: $link)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        if EntryLink.url(link) != nil {
+                            OpenLinkButton(link: link) { CalOpenGlyph(icon: "arrow.up.right") }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Link öffnen")
+                        }
+                    }
                     Picker("Kalender", selection: $calendarName) {
                         ForEach(calendarOptions, id: \.self) { Text($0).tag($0) }
                     }
@@ -660,5 +675,18 @@ struct CalEventSheet: View {
         event.focused = focused
         event.contact = contact
         dismiss()
+    }
+}
+
+/// Kleiner runder Öffnen-Knopf am Ende einer Formularzeile (Ort, Link): Fläche `fillAccent`, Icon `onFillAccent`.
+private struct CalOpenGlyph: View {
+    let icon: String
+
+    var body: some View {
+        Image(systemName: icon)
+            .font(.system(size: 13, weight: .bold))
+            .frame(width: 30, height: 30)
+            .tokenFill(.accent, in: Circle())
+            .contentShape(Circle())
     }
 }

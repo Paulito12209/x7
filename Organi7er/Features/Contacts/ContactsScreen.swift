@@ -180,12 +180,13 @@ struct ContactBackdrop: View {
     let data: Data
     /// Abdunklung unten/links (0…1); höher = Text besser lesbar, Bild dunkler.
     var dim: Double = 0.62
-    /// Senkrechter Bildpunkt (0 = oben, 1 = unten), der in der Mitte liegen soll. Bei Porträts ~0,3, damit der Kopf drin bleibt.
-    var focusY: CGFloat = 0.5
+    /// Senkrechter Bildpunkt (0 = oben, 1 = unten), der in der Mitte liegen soll. Standard 0: Bild beginnt oben,
+    /// damit bei Porträts die Gesichter zu sehen sind.
+    var focusY: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
-            if let img = ImageCache.image(data) {
+            if let img = ImageCache.thumbnail(data) {
                 let scale = max(geo.size.width / img.size.width, geo.size.height / img.size.height)
                 let h = img.size.height * scale
                 // Versatz so, dass `focusY` mittig sitzt, aber nie über den Bildrand hinaus.

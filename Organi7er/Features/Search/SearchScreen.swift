@@ -31,7 +31,8 @@ struct SearchContent: View {
                     color: Theme.calendarInk(e.calendarName),
                     title: e.title,
                     subtitle: [stWhen(e), e.location].filter { !$0.isEmpty }.joined(separator: " · "),
-                    contact: e.contact
+                    contact: e.contact,
+                    image: e.previewImage
                 )
             }
     }
@@ -48,7 +49,8 @@ struct SearchContent: View {
                     color: EntryType.task.ink,
                     title: t.title,
                     subtitle: [due, t.listName].filter { !$0.isEmpty }.joined(separator: " · "),
-                    contact: t.contact
+                    contact: t.contact,
+                    image: t.previewImage
                 )
             }
     }
@@ -63,7 +65,8 @@ struct SearchContent: View {
                     color: EntryType.note.ink,
                     title: n.title.isEmpty ? "Ohne Titel" : n.title,
                     subtitle: String(n.body.prefix(90)),
-                    contact: n.contact
+                    contact: n.contact,
+                    image: n.previewImage
                 )
             }
     }
@@ -164,6 +167,8 @@ struct StHit: Identifiable {
     let title: String
     let subtitle: String
     var contact: Contact? = nil
+    /// Vorschaubild (eigenes Bild des Eintrags, sonst Kontaktbild).
+    var image: Data? = nil
 }
 
 private struct StSection: View {
@@ -185,7 +190,7 @@ private struct StSection: View {
 private struct StRow: View {
     let hit: StHit
     /// Zeile liegt auf dem (abgedunkelten) Kontaktbild → Schrift `onMedia`.
-    private var onImage: Bool { hit.contact?.cardImageData != nil }
+    private var onImage: Bool { hit.image != nil }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -216,7 +221,7 @@ private struct StRow: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            if let data = hit.contact?.cardImageData { ContactBackdrop(data: data, dim: 0.7) } else { Theme.surface }
+            if let data = hit.image { ContactBackdrop(data: data, dim: 0.7) } else { Theme.surface }
         }
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }

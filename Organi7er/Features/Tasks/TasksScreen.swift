@@ -323,7 +323,7 @@ private struct TskRow: View {
     let onOpen: () -> Void
 
     /// Verknüpfter Kontakt mit Bild → Bild als Hintergrund, Schrift `onMedia` (in beiden Modi gleich).
-    private var onImage: Bool { task.contact?.cardImageData != nil }
+    private var onImage: Bool { task.previewImage != nil }
 
     private var isOverdue: Bool {
         guard let due = task.dueAt else { return false }
@@ -388,7 +388,7 @@ private struct TskRow: View {
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
         .background {
-            if let data = task.contact?.cardImageData { ContactBackdrop(data: data) } else { Theme.surface }
+            if let data = task.previewImage { ContactBackdrop(data: data) } else { Theme.surface }
         }
         .clipShape(tskGroupShape(index, count))
     }

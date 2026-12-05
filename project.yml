@@ -19,6 +19,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.organi7er.ios
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Config/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: X7
         PRODUCT_NAME: X7
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
