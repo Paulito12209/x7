@@ -383,6 +383,7 @@ private struct TskRow: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: onOpen)
         }
+        .mediaTextShadow(onImage)
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
@@ -493,6 +494,7 @@ struct TskSheet: View {
     @State private var listName: String
     @State private var subStatus: TaskSubStatus?
     @State private var focused: Bool
+    @State private var contact: Contact?
     @State private var confirmDelete = false
 
     init(task: TaskItem, planning: Bool, listNames: [String]) {
@@ -510,6 +512,7 @@ struct TskSheet: View {
         _listName = State(initialValue: task.listName)
         _subStatus = State(initialValue: task.subStatus)
         _focused = State(initialValue: task.focused)
+        _contact = State(initialValue: task.contact)
     }
 
     private var headline: String {
@@ -523,8 +526,21 @@ struct TskSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                // Cover wie bei Notizen: übernimmt das Hintergrundbild des verknüpften Kontakts.
+                if contact != nil {
+                    Section {
+                        EntryCover(contact: contact)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
+                }
+
                 Section {
                     TextField(themed: "Was ist zu tun?", text: $title)
+                }
+
+                Section("Verknüpft") {
+                    ContactLinkRow(contact: $contact)
                 }
 
                 Section {
@@ -628,6 +644,7 @@ struct TskSheet: View {
         }
         task.subStatus = task.status == .active ? subStatus : nil
         task.focused = focused
+        task.contact = contact
         dismiss()
     }
 }

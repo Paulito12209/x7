@@ -180,12 +180,21 @@ struct ContactBackdrop: View {
     let data: Data
     /// Abdunklung unten/links (0…1); höher = Text besser lesbar, Bild dunkler.
     var dim: Double = 0.62
+    /// Senkrechter Bildpunkt (0 = oben, 1 = unten), der in der Mitte liegen soll. Bei Porträts ~0,3, damit der Kopf drin bleibt.
+    var focusY: CGFloat = 0.5
 
     var body: some View {
-        Color.clear
-            .overlay {
-                if let img = ImageCache.image(data) { Image(uiImage: img).resizable().scaledToFill() }
+        GeometryReader { geo in
+            if let img = ImageCache.image(data) {
+                let scale = max(geo.size.width / img.size.width, geo.size.height / img.size.height)
+                let h = img.size.height * scale
+                // Versatz so, dass `focusY` mittig sitzt, aber nie über den Bildrand hinaus.
+                let y = min(0, max(geo.size.height - h, geo.size.height / 2 - h * focusY))
+                Image(uiImage: img).resizable()
+                    .frame(width: img.size.width * scale, height: h)
+                    .offset(x: (geo.size.width - img.size.width * scale) / 2, y: y)
             }
+        }
             .overlay {
                 LinearGradient(stops: [
                     .init(color: Theme.mediaScrim.opacity(dim * 0.55), location: 0),
@@ -223,7 +232,7 @@ struct CtContactDetail: View {
                         .listRowBackground(Color.clear)
                 }
                 Section("Name") {
-                    TextField(themed: "Name, z. B. Günther", text: $contact.name)
+                    TextField(themed: "Name, z. B. Günter", text: $contact.name)
                     TextField(themed: "Weitere Namen, z. B. Mama, Mutti", text: $aliasText)
                         .onChange(of: aliasText) { _, new in
                             contact.aliases = new.split(separator: ",")

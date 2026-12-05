@@ -357,6 +357,7 @@ struct AppRoot: View {
         .onAppear(perform: readSafeBottom)
         .task {
             SampleData.seedIfNeeded(context)
+            SampleData.seedContactsIfNeeded(context)
             ContactImport.sync(context) // nur mit Kontaktfreigabe, fragt nie selbst nach
             BirthdaySync.run(context)   // Geburtstage der Kontakte als Termine, vergangene aufs nächste Jahr
         }

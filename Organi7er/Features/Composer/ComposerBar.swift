@@ -15,7 +15,7 @@ struct ComposerDraft {
     var hasTime: Bool = false
     var link: String
     var photos: [UIImage]
-    /// Im Text erkannter Kontakt („Günther besuchen“), nil = keiner oder vom Nutzer entfernt.
+    /// Im Text erkannter Kontakt („Günter besuchen“), nil = keiner oder vom Nutzer entfernt.
     var contact: Contact? = nil
 }
 
@@ -417,7 +417,7 @@ struct ComposerBar: View {
         .accessibilityLabel("Verknüpft mit \(contact.name)")
     }
 
-    /// „Günther Geburtstag“: Ist der Geburtstag bekannt und noch kein Datum gesetzt, nächsten Geburtstag eintragen (ganztägig).
+    /// „Günter Geburtstag“: Ist der Geburtstag bekannt und noch kein Datum gesetzt, nächsten Geburtstag eintragen (ganztägig).
     private func suggestBirthdayIfNeeded() {
         guard !contactMode, entryType != .note, date.wrappedValue == nil,
               let c = matchedContact, birthdaySuggestedFor != c.persistentModelID,

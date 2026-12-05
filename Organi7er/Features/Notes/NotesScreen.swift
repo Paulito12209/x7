@@ -278,6 +278,7 @@ struct NtNoteRow: View {
                 }
             }
         }
+        .mediaTextShadow(onImage)
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
@@ -334,6 +335,7 @@ struct NtNoteDetail: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    EntryCover(contact: note.contact) // Hintergrundbild des verknüpften Kontakts
                     imageStrip
                     TextField("Titel", text: $note.title, prompt: Text("Titel").foregroundStyle(Theme.onPaperMuted), axis: .vertical)
                         .font(.system(size: 22, weight: .semibold))
@@ -345,6 +347,7 @@ struct NtNoteDetail: View {
                         .scrollContentBackground(.hidden)
                         .frame(minHeight: 320)
                         .background { NtLinedPaper() }
+                    linkSection
                     statusPicker
                     reminderSection
                 }
@@ -424,6 +427,17 @@ struct NtNoteDetail: View {
                 }
                 pickerItems = []
             }
+        }
+    }
+
+    private var linkSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Verknüpft")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.onPaperMuted)
+            ContactLinkRow(contact: $note.contact, ink: Theme.onPaper, muted: Theme.onPaperMuted)
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .background(Theme.onPaper.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
     }
 

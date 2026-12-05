@@ -480,7 +480,7 @@ struct OverviewScreen: View {
             let isToday = ovCal.isDate(day, inSameDayAs: now)
 
             let dayEvents = activeEvents
-                .filter { ($0.start ?? .distantPast) >= day && ($0.start ?? .distantPast) < dayEnd }
+                .filter { $0.occurs(on: day, ovCal) } // auch mehrtägige Termine an jedem ihrer Tage
                 .sorted { a, b in
                     if a.allDay != b.allDay { return a.allDay }
                     return (a.start ?? .distantPast) < (b.start ?? .distantPast)
@@ -495,7 +495,7 @@ struct OverviewScreen: View {
             }.count
 
             let upcoming = isToday
-                ? dayEvents.filter { ($0.end ?? $0.start ?? .distantPast) > now }
+                ? dayEvents.filter { $0.allDay || ($0.end ?? $0.start ?? .distantPast) > now }
                 : dayEvents
             let nextEvent = upcoming.first { !$0.allDay } ?? upcoming.first
             let openTask = dayTasks.first
@@ -544,6 +544,7 @@ struct OverviewScreen: View {
                 nextLink: raw.isEmpty ? nil : URL(string: raw),
                 nextRef: nextEvent.map { OvRef.event($0) } ?? openTask.map { OvRef.task($0) },
                 photo: nextEvent?.imageData,
+                contactImage: (nextEvent?.contact ?? (nextEvent == nil ? openTask?.contact : nil))?.cardImageData,
                 birthday: dayEvents.contains { $0.isBirthday }
             )
         }
@@ -713,6 +714,8 @@ private struct OvDay: Identifiable {
     let nextRef: OvRef?
     /// Titelbild des nächsten Termins: füllt die große Karte.
     let photo: Data?
+    /// Kontaktbild des nächsten Eintrags (Termin oder Aufgabe): Hintergrund der „Als Nächstes“-Karte.
+    let contactImage: Data?
     let birthday: Bool
 
     var id: Date { date }
@@ -1130,6 +1133,7 @@ private struct OvHeroCard: View {
     private static let outerRadius: CGFloat = 28
     private static let inset: CGFloat = 8
     private static let buttonSize: CGFloat = 44
+    private var onImage: Bool { day.contactImage != nil }
 
     var body: some View {
         VStack(spacing: Self.inset) {
@@ -1147,11 +1151,11 @@ private struct OvHeroCard: View {
             HStack(alignment: .center, spacing: 8) {
                 Text(day.nextKind)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Theme.onHeroCardMuted)
+                    .foregroundStyle(onImage ? Theme.onMedia : Theme.onHeroCardMuted)
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 if !day.nextTime.isEmpty {
-                    DotMatrixText(text: day.nextTime, height: 11, color: Theme.onHeroCard)
+                    DotMatrixText(text: day.nextTime, height: 11, color: onImage ? Theme.onMedia : Theme.onHeroCard)
                 }
             }
             .frame(minHeight: 16)
@@ -1159,16 +1163,25 @@ private struct OvHeroCard: View {
             Text(day.nextTitle)
                 .font(.system(size: 28, weight: .semibold))
                 .tracking(-0.6)
-                .foregroundStyle(Theme.onHeroCard)
+                .foregroundStyle(onImage ? Theme.onMedia : Theme.onHeroCard)
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
                 .multilineTextAlignment(.leading)
         }
+        .mediaTextShadow(onImage) // auf dem Kontaktbild immer lesbar
         .id(day.date)
         .transition(.opacity)
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.heroCardFill, in: RoundedRectangle(cornerRadius: Self.outerRadius - Self.inset, style: .continuous))
+        .background {
+            // Verknüpfter Kontakt: sein Hintergrundbild füllt die Innenkarte, das Glas drumherum bleibt als Halo.
+            let shape = RoundedRectangle(cornerRadius: Self.outerRadius - Self.inset, style: .continuous)
+            if let data = day.contactImage {
+                ContactBackdrop(data: data, dim: 0.7, focusY: 0.3).clipShape(shape).id(day.date).transition(.opacity)
+            } else {
+                shape.fill(Theme.heroCardFill)
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityAdjustableAction { dir in onStep(dir == .increment ? 1 : -1) }
     }
@@ -1589,7 +1602,7 @@ private struct OvFocusCard: View {
                         .init(color: Theme.mediaScrim.opacity(0.62), location: 1),
                     ], startPoint: .top, endPoint: .bottom)
                 }
-                .overlay { text(ink: Theme.onMedia, soft: Theme.onMedia.opacity(0.8)) }
+                .overlay { text(ink: Theme.onMedia, soft: Theme.onMedia.opacity(0.8)).mediaTextShadow() }
                 .overlay(alignment: .topTrailing) { contactBadge }
                 .frame(width: newLayout ? 213 : 199, height: newLayout ? 120 : 112)
                 .clipShape(RoundedRectangle(cornerRadius: newLayout ? 26 : 22, style: .continuous))
@@ -1741,6 +1754,7 @@ private struct OvFeedRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .mediaTextShadow(onImage)
         .padding(.horizontal, 16)
         // Feste Höhe: alle Kacheln gleich groß, egal wie lang Titel oder Meta sind.
         .frame(maxWidth: .infinity, minHeight: 72, maxHeight: 72, alignment: .leading)

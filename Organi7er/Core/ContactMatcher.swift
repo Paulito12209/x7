@@ -1,6 +1,6 @@
 import Foundation
 
-/// Findet im Composer-Text einen Kontakt („Günter besuchen“ → Günther, „Mamas Geburtstag“ → Mama).
+/// Findet im Composer-Text einen Kontakt („Günter besuchen“ → Günter, „Mamas Geburtstag“ → Mama).
 /// Vergleich ohne Groß-/Kleinschreibung und Akzente, „th“ = „t“, Genitiv-s wird ignoriert,
 /// ab 5 Buchstaben ist ein Tippfehler erlaubt.
 enum ContactMatcher {

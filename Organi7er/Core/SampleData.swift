@@ -4,6 +4,21 @@ import SwiftData
 /// Deutsche Beispieldaten für den ersten Start. Termine, Aufgaben und Notizen sind relativ zu heute.
 enum SampleData {
     private static let seededKey = "sampleDataSeeded"
+    private static let contactsSeededKey = "sampleContactsSeeded"
+
+    /// Beispielkontakte mit Cover (Bild in `Resources/SampleCovers`). Name, Bilddatei, Farbe.
+    static let sampleContacts: [(name: String, image: String, color: String)] = [
+        ("Günter", "guenter", "3F63A8"),
+        ("Piero", "piero", "B8901F"),
+    ]
+    /// Welche Beispieleinträge mit welchem Kontakt verknüpft werden (Titel → Kontaktname).
+    private static let contactLinks: [String: String] = [
+        "Günters Geburtstag": "Günter",
+        "Geschenkideen sammeln": "Günter",
+        "Pieros Geburtstag": "Piero",
+        "Abendessen mit Freunden": "Piero",
+        "Buchtipps": "Piero",
+    ]
 
     static let calendarNames = ["Arbeit", "Privat", "Gesundheit"]
     static let eventTitles = ["Sprint-Review", "Team-Standup", "Kundentermin Planung", "Zahnarzt", "Yoga", "Projekt-Kickoff", "Abendessen mit Freunden", "Günters Geburtstag", "Pauls Geburtstag", "Pieros Geburtstag"]
@@ -16,6 +31,35 @@ enum SampleData {
         guard !defaults.bool(forKey: seededKey) else { return }
         defaults.set(true, forKey: seededKey)
         seed(context)
+        try? context.save()
+    }
+
+    /// Legt Günter und Piero einmalig an (auch in bestehenden Installationen) und verknüpft passende Beispieleinträge.
+    /// Vorhandene Kontakte gleichen Namens werden übernommen; ein fehlendes Hintergrundbild wird ergänzt.
+    static func seedContactsIfNeeded(_ context: ModelContext) {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: contactsSeededKey) else { return }
+        defaults.set(true, forKey: contactsSeededKey)
+
+        let existing = (try? context.fetch(FetchDescriptor<Contact>())) ?? []
+        var byName: [String: Contact] = [:]
+        for sample in sampleContacts {
+            let c = existing.first { $0.name.caseInsensitiveCompare(sample.name) == .orderedSame } ?? {
+                let c = Contact(name: sample.name)
+                c.colorHex = sample.color
+                context.insert(c)
+                return c
+            }()
+            if c.backgroundData == nil, let url = Bundle.main.url(forResource: sample.image, withExtension: "jpg") {
+                c.backgroundData = try? Data(contentsOf: url)
+            }
+            byName[sample.name] = c
+        }
+
+        func link(_ title: String) -> Contact? { contactLinks[title].flatMap { byName[$0] } }
+        for e in (try? context.fetch(FetchDescriptor<Event>())) ?? [] where e.contact == nil { e.contact = link(e.title) }
+        for t in (try? context.fetch(FetchDescriptor<TaskItem>())) ?? [] where t.contact == nil { t.contact = link(t.title) }
+        for n in (try? context.fetch(FetchDescriptor<Note>())) ?? [] where n.contact == nil { n.contact = link(n.title) }
         try? context.save()
     }
 

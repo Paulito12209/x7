@@ -307,6 +307,28 @@ extension View {
             .padding(.vertical, 2)
             .background(Theme.mediaScrim.opacity(0.45), in: Capsule())
     }
+
+    /// Schatten unter Schrift auf Fotos: hält `onMedia` auch auf hellen Bildstellen lesbar, unabhängig vom Motiv.
+    /// Zwei Lagen: enger Kontur-Schatten + weicher Hof.
+    /// `active: false` (z. B. Schrift auf reiner Kontaktfarbe) lässt den Schatten weg.
+    func mediaTextShadow(_ active: Bool = true) -> some View {
+        shadow(color: Theme.mediaScrim.opacity(active ? 0.55 : 0), radius: 1, y: 1)
+            .shadow(color: Theme.mediaScrim.opacity(active ? 0.35 : 0), radius: 6, y: 2)
+    }
+}
+
+/// Halo um Bildkarten (wie in der Vorlage): 8 pt breiter Glasrand rundherum, Innenradius konzentrisch.
+struct MediaHalo<Content: View>: View {
+    var radius: CGFloat = 24
+    var width: CGFloat = 8
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .padding(width)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: radius + width, style: .continuous))
+    }
 }
 
 // MARK: - Farb-Initialisierer

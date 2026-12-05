@@ -46,7 +46,7 @@ enum BirthdaySync {
         }
     }
 
-    /// „Mamas Geburtstag“, „Günthers Geburtstag“, aber „Hans’ Geburtstag“.
+    /// „Mamas Geburtstag“, „Günters Geburtstag“, aber „Hans’ Geburtstag“.
     static func titleFor(_ name: String) -> String {
         let last = name.last.map { String($0).lowercased() } ?? ""
         return ["s", "ß", "x", "z"].contains(last) ? "\(name)’ Geburtstag" : "\(name)s Geburtstag"

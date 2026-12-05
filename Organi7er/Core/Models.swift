@@ -83,7 +83,7 @@ enum EntryType: String, CaseIterable, Identifiable {
     }
 }
 
-/// Person, mit der Termine, Aufgaben und Notizen verknüpft werden können („Günther besuchen“).
+/// Person, mit der Termine, Aufgaben und Notizen verknüpft werden können („Günter besuchen“).
 /// Funktioniert ohne Zugriff auf Apple-Kontakte. `cnIdentifier` ist nur gesetzt, wenn der Kontakt von dort übernommen wurde.
 @Model final class Contact {
     var name: String
@@ -122,6 +122,29 @@ enum EntryType: String, CaseIterable, Identifiable {
 
     /// Farben zur Auswahl für neue Kontakte.
     static let palette = ["3F63A8", "B8901F", "2F8F5B", "A8483F", "7A4FB0", "3F8FA8", "8A6A4A"]
+}
+
+extension Event {
+    /// Letzter Tag, an dem der Termin stattfindet (mehrtägig). Ganztägig: `end` ist der letzte Tag selbst.
+    /// Mit Uhrzeit: endet er genau um 0:00, zählt der Folgetag nicht mehr mit.
+    func lastDay(_ cal: Calendar = .current) -> Date? {
+        guard let s = start else { return nil }
+        guard let e = end, e > s else { return cal.startOfDay(for: s) }
+        return cal.startOfDay(for: allDay ? e : e.addingTimeInterval(-1))
+    }
+
+    /// Liegt `day` im Termin (auch mehrtägig)?
+    func occurs(on day: Date, _ cal: Calendar = .current) -> Bool {
+        guard let s = start, let last = lastDay(cal) else { return false }
+        let d = cal.startOfDay(for: day)
+        return cal.startOfDay(for: s) <= d && d <= last
+    }
+
+    /// Geht über mehr als einen Tag.
+    var isMultiDay: Bool {
+        guard let s = start, let last = lastDay() else { return false }
+        return last > Calendar.current.startOfDay(for: s)
+    }
 }
 
 extension Contact {

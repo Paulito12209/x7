@@ -212,6 +212,7 @@ private struct StRow: View {
             }
             Spacer(minLength: 0)
         }
+        .mediaTextShadow(onImage)
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {

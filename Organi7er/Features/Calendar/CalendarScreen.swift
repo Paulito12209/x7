@@ -118,15 +118,7 @@ struct CalendarScreen: View {
     }
 
     /// Tag liegt im Termin (auch mehrtägig).
-    private func occurs(_ e: Event, on day: Date) -> Bool {
-        guard let s = e.start else { return false }
-        let d = calDE.startOfDay(for: day)
-        let sDay = calDE.startOfDay(for: s)
-        if let en = e.end, en > s {
-            return sDay <= d && d <= calDE.startOfDay(for: en)
-        }
-        return sDay == d
-    }
+    private func occurs(_ e: Event, on day: Date) -> Bool { e.occurs(on: day, calDE) }
 
     // MARK: Titel und Legende
 
@@ -335,8 +327,14 @@ private struct CalEventRow: View {
     private var onImage: Bool { event.contact?.cardImageData != nil }
 
     private var rangeText: String {
-        if event.allDay { return "ganztägig" }
         guard let s = event.start else { return "" }
+        if event.isMultiDay, let last = event.lastDay(calDE) {
+            // Mehrtägig: „5.–8. Dez.“ bzw. „5. Dez., 18:00 – 7. Dez., 10:00“
+            let day = Date.FormatStyle.dateTime.day().month(.abbreviated).locale(Locale(identifier: "de_DE"))
+            if event.allDay { return "\(s.formatted(day)) – \(last.formatted(day))" }
+            return "\(s.formatted(day)), \(s.timeText) – \((event.end ?? last).formatted(day)), \((event.end ?? last).timeText)"
+        }
+        if event.allDay { return "ganztägig" }
         if let e = event.end { return "\(s.timeText)–\(e.timeText)" }
         return s.timeText
     }
@@ -388,6 +386,7 @@ private struct CalEventRow: View {
                 }
                 Spacer(minLength: 0)
             }
+            .mediaTextShadow(onImage) // Schrift auf dem Kontaktbild lesbar, egal wie hell das Foto ist
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity, minHeight: event.contact?.cardImageData == nil ? 64 : 96, alignment: .leading)
@@ -473,7 +472,10 @@ struct CalEventSheet: View {
     @State private var subStatus: EventSubStatus?
     @State private var note: String
     @State private var focused: Bool
+    @State private var contact: Contact?
     @State private var confirmDelete = false
+    /// Beginn wird gerade vom Ganztägig-Schalter gesetzt: Ende nicht zusätzlich mitschieben.
+    @State private var skipShift = false
 
     init(event: Event, planning: Bool, calendarNames: [String]) {
         self.event = event
@@ -485,7 +487,7 @@ struct CalEventSheet: View {
         _title = State(initialValue: event.title)
         _draft = State(initialValue: event.status == .draft && !planning)
         _start = State(initialValue: s)
-        _end = State(initialValue: event.end ?? s.addingTimeInterval(3600))
+        _end = State(initialValue: event.end ?? (event.allDay ? s : s.addingTimeInterval(3600)))
         _allDay = State(initialValue: event.allDay)
         _location = State(initialValue: event.location)
         _link = State(initialValue: event.link)
@@ -493,10 +495,18 @@ struct CalEventSheet: View {
         _subStatus = State(initialValue: event.subStatus)
         _note = State(initialValue: event.note)
         _focused = State(initialValue: event.focused)
+        _contact = State(initialValue: event.contact)
     }
 
     private var headline: String {
         planning ? "Termin planen" : "Termin bearbeiten"
+    }
+
+    /// Anzahl Kalendertage, über die der Termin geht (1 = eintägig).
+    private var spanDays: Int {
+        let first = calDE.startOfDay(for: start)
+        let last = calDE.startOfDay(for: allDay ? end : max(start, end.addingTimeInterval(-1)))
+        return (calDE.dateComponents([.day], from: first, to: last).day ?? 0) + 1
     }
 
     private var calendarOptions: [String] {
@@ -506,39 +516,60 @@ struct CalEventSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let image = ImageCache.image(event.imageData) {
+                // Cover: Hintergrundbild des verknüpften Kontakts, sonst eigenes Terminbild.
+                if EntryCover.isVisible(contact: contact, fallbackImage: event.imageData) {
                     Section {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(height: 200)
-                            .clipShape(.rect(cornerRadius: 24))
-                            .accessibilityLabel("Bild zum Termin")
+                        EntryCover(contact: contact, fallbackImage: event.imageData)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
                     }
                 }
 
                 Section {
                     TextField(themed: "Was steht an?", text: $title)
                     if !planning {
-                        Toggle("Noch ohne feste Zeit", isOn: $draft)
+                        Toggle("Datum steht noch nicht fest", isOn: $draft)
+                    }
+                } footer: {
+                    if draft {
+                        Text("Der Termin wird als Entwurf gesammelt und erscheint erst im Kalender, wenn du ein Datum festlegst.")
                     }
                 }
 
                 if !draft {
                     Section {
                         Toggle("Ganztägig", isOn: $allDay)
-                        DatePicker(allDay ? "Datum" : "Beginn", selection: $start,
+                        DatePicker(allDay ? "Von" : "Beginn", selection: $start,
                                    displayedComponents: allDay ? DatePickerComponents.date : [.date, .hourAndMinute])
-                        if !allDay {
-                            DatePicker("Ende", selection: $end, in: start..., displayedComponents: .hourAndMinute)
-                        }
+                        // Ende mit Datum: Termine können über mehrere Tage gehen.
+                        DatePicker(allDay ? "Bis" : "Ende", selection: $end, in: (allDay ? calDE.startOfDay(for: start) : start)...,
+                                   displayedComponents: allDay ? DatePickerComponents.date : [.date, .hourAndMinute])
+                    } footer: {
+                        if spanDays > 1 { Text("Geht über \(spanDays) Tage.") }
                     }
                     .onChange(of: start) { old, new in
-                        // Verlegen: Abstand beibehalten, bestehender aktiver Termin wird „Verschoben“ (wie Android).
-                        let length = max(end.timeIntervalSince(old), 3600)
+                        if skipShift { skipShift = false; return }
+                        // Verlegen: Dauer beibehalten, bestehender aktiver Termin wird „Verschoben“ (wie Android).
+                        let length = max(end.timeIntervalSince(old), allDay ? 0 : 3600)
                         end = new.addingTimeInterval(length)
                         if wasActive, subStatus == nil, let original = originalStart, new != original {
                             subStatus = .postponed
+                        }
+                    }
+                    .onChange(of: allDay) { _, isAllDay in
+                        if isAllDay {
+                            // Ganztägig: Ende auf denselben bzw. letzten Tag, keine Uhrzeiten.
+                            let first = calDE.startOfDay(for: start)
+                            if first != start { skipShift = true; start = first }
+                            end = max(first, calDE.startOfDay(for: end))
+                        } else {
+                            // Ganztägig aus: nicht 0:00–1:00, sondern 9:00 am ersten Tag, Ende 1 h später
+                            // (mehrtägig: am letzten Tag um 10:00).
+                            let firstDay = calDE.startOfDay(for: start)
+                            let lastDay = max(firstDay, calDE.startOfDay(for: end))
+                            let newStart = calDE.date(bySettingHour: 9, minute: 0, second: 0, of: firstDay) ?? start
+                            if newStart != start { skipShift = true; start = newStart }
+                            end = calDE.date(bySettingHour: 10, minute: 0, second: 0, of: lastDay) ?? newStart.addingTimeInterval(3600)
                         }
                     }
                 }
@@ -552,6 +583,10 @@ struct CalEventSheet: View {
                     Picker("Kalender", selection: $calendarName) {
                         ForEach(calendarOptions, id: \.self) { Text($0).tag($0) }
                     }
+                }
+
+                Section("Verknüpft") {
+                    ContactLinkRow(contact: $contact)
                 }
 
                 if !draft && (wasActive || planning) {
@@ -607,7 +642,15 @@ struct CalEventSheet: View {
         event.title = t
         event.status = draft ? .draft : .active
         event.start = draft ? nil : (allDay ? calDE.startOfDay(for: start) : start)
-        event.end = (draft || allDay) ? nil : (end > start ? end : start.addingTimeInterval(3600))
+        if draft {
+            event.end = nil
+        } else if allDay {
+            // Ganztägig: `end` = letzter Tag (nur gesetzt, wenn mehrtägig).
+            let first = calDE.startOfDay(for: start), last = calDE.startOfDay(for: end)
+            event.end = last > first ? last : nil
+        } else {
+            event.end = end > start ? end : start.addingTimeInterval(3600)
+        }
         event.allDay = allDay && !draft
         event.location = location.trimmingCharacters(in: .whitespacesAndNewlines)
         event.link = link.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -615,6 +658,7 @@ struct CalEventSheet: View {
         event.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         event.subStatus = draft ? nil : subStatus
         event.focused = focused
+        event.contact = contact
         dismiss()
     }
 }
